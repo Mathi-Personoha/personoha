@@ -1,0 +1,404 @@
+package com.example.personoha.ui.navigation
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import com.example.personoha.ui.theme.MoodAngryColor
+import com.example.personoha.ui.theme.MoodAnxiousColor
+import com.example.personoha.ui.theme.MoodCalmColor
+import com.example.personoha.ui.theme.MoodExcitedColor
+import com.example.personoha.ui.theme.MoodHappyColor
+import com.example.personoha.ui.theme.MoodSadColor
+
+/**
+ * All 30 Personoha screens (plus SPLASH launch animation).
+ */
+enum class Screen(val number: Int, val label: String) {
+    SPLASH(0, "Splash"),
+
+    // Module 1: Onboarding & Account (01–06)
+    WELCOME(1, "Welcome"),
+    SIGN_IN(2, "Sign In"),
+    CREATE_ACCOUNT(3, "Create Account"),
+    GROWTH_GOALS(4, "Growth Goals"),
+    YOUR_PACE(5, "Your Pace"),
+    PLAN_READY(6, "Plan Ready"),
+
+    // Module 2: Personality Assessment & Dashboard (07–12)
+    TODAY_DASHBOARD(7, "Today Dashboard"),
+    ASSESSMENT_INTRO(8, "Assessment Intro"),
+    ASSESSMENT(9, "Personality Assessment"),
+    PERSONALITY_RESULTS(10, "Personality Results"),
+    TRAIT_DETAIL(11, "Trait Detail"),
+    GROWTH_PLAN(12, "Growth Plan"),
+
+    // Module 3: AI Personal Mentor (13–18)
+    AI_GROWTH_COACH(13, "AI Growth Coach"),
+    CONFIDENCE_DEV(14, "Confidence Development"),
+    PERSONAL_DEV(15, "Personal Development"),
+    COMMUNICATION_DEV(16, "Communication Development"),
+    SPEAKING_PRACTICE(17, "Speaking Practice"),
+    PRACTICE_FEEDBACK(18, "Practice Feedback"),
+
+    // Module 4: Personal Style & Appearance (19–20)
+    PERSONAL_STYLE(19, "Personal Style"),
+    STYLE_GUIDE(20, "Style Guide"),
+
+    // Module 5: Emotional Development & Inner Diary (21–24)
+    EMOTIONAL_AWARENESS(21, "Emotional Awareness"),
+    MOOD_CHECK_IN(22, "Mood Check-In"),
+    INNER_DIARY(23, "My Inner Diary"),
+    DAILY_HABITS(24, "Daily Habits"),
+
+    // Module 6: Growth Tracking, Profile & Settings (25–30)
+    HABIT_DETAIL(25, "Habit Detail"),
+    PROGRESS_DASHBOARD(26, "Progress Dashboard"),
+    MILESTONES(27, "Milestones"),
+    PROFILE(28, "Profile"),
+    SETTINGS(29, "Settings"),
+    PRIVACY_AND_DATA(30, "Privacy & Data")
+}
+
+enum class EmotionType(val label: String, val score: Float, val color: Color, val emoji: String) {
+    HAPPY("Happy", 0.88f, MoodHappyColor, "☺"),
+    CALM("Calm", 0.78f, MoodCalmColor, "◌"),
+    EXCITED("Excited", 0.94f, MoodExcitedColor, "✦"),
+    SAD("Sad", 0.34f, MoodSadColor, "◡"),
+    ANXIOUS("Anxious", 0.42f, MoodAnxiousColor, "≈"),
+    ANGRY("Angry", 0.25f, MoodAngryColor, "△")
+}
+
+data class HabitItem(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val credits: Int,
+    val streak: Int,
+    val completedToday: Boolean,
+    val category: String,
+    val completedDays: List<Int>
+)
+
+data class DiaryEntry(
+    val id: String,
+    val dateLabel: String,
+    val day: Int,
+    val emotion: EmotionType?,
+    val text: String,
+    val aiNote: String
+)
+
+data class AssessmentQuestion(
+    val id: Int,
+    val category: String,
+    val question: String,
+    val options: List<String>
+)
+
+data class MentorMessage(
+    val isUser: Boolean,
+    val text: String
+)
+
+val PersonohaAssessmentQuestions = listOf(
+    AssessmentQuestion(
+        1, "Self-Confidence",
+        "When walking into a room of new people, what feels most natural to you?",
+        listOf(
+            "I greet someone warmly right away",
+            "I take a moment to observe, then join in",
+            "I prefer staying near someone I already know",
+            "I smile politely and hope someone starts talking"
+        )
+    ),
+    AssessmentQuestion(
+        2, "Communication",
+        "When sharing an idea at work or with friends, how do you usually express it?",
+        listOf(
+            "I explain it clearly with examples",
+            "I keep it brief and thoughtful",
+            "I rehearse it in my head first",
+            "I sometimes hesitate even when it is good"
+        )
+    ),
+    AssessmentQuestion(
+        3, "Emotional Awareness",
+        "After a challenging conversation, what helps you reset best?",
+        listOf(
+            "Writing my thoughts in a quiet space",
+            "Talking through how I felt with a friend",
+            "Taking a slow walk to clear my mind",
+            "Distracting myself until the feeling fades"
+        )
+    ),
+    AssessmentQuestion(
+        4, "Openness",
+        "How do you usually respond to a fresh routine or style suggestion?",
+        listOf(
+            "I love experimenting right away",
+            "I try one small change first",
+            "I think carefully before committing",
+            "I prefer sticking to what feels familiar"
+        )
+    ),
+    AssessmentQuestion(
+        5, "Personal Growth",
+        "Which daily win makes you feel proudest at the end of the day?",
+        listOf(
+            "Speaking up with calm confidence",
+            "Staying consistent with small habits",
+            "Understanding and naming my emotions",
+            "Feeling put-together and authentic"
+        )
+    )
+)
+
+@Stable
+class PersonohaAppState {
+    private val backStack = mutableStateListOf(Screen.SPLASH)
+
+    val currentScreen: Screen
+        get() = backStack.lastOrNull() ?: Screen.WELCOME
+
+    val canGoBack: Boolean
+        get() = backStack.size > 1
+
+    fun navigate(screen: Screen) {
+        if (currentScreen != screen) {
+            backStack.add(screen)
+        }
+    }
+
+    fun navigateTab(screen: Screen) {
+        backStack.clear()
+        backStack.add(screen)
+    }
+
+    fun resetTo(screen: Screen) {
+        backStack.clear()
+        backStack.add(screen)
+    }
+
+    fun popBack() {
+        if (backStack.size > 1) {
+            backStack.removeAt(backStack.lastIndex)
+        }
+    }
+
+    // User profile
+    var userName by mutableStateOf("Maya")
+    var userEmail by mutableStateOf("maya.lin@personoha.app")
+    var userBio by mutableStateOf("Growing in calm confidence, clear speaking, and mindful daily habits.")
+    var reminderTime by mutableStateOf("08:00 AM")
+    var selectedPace by mutableStateOf("Steady growth")
+    var totalCredits by mutableIntStateOf(240)
+    var todayConfidenceScore by mutableIntStateOf(78)
+
+    // Onboarding goals
+    val selectedGoals = mutableStateListOf("Feel more confident", "Communicate better")
+
+    fun toggleGoal(goal: String) {
+        if (selectedGoals.contains(goal)) selectedGoals.remove(goal) else selectedGoals.add(goal)
+    }
+
+    // Assessment state
+    val assessmentAnswers = mutableStateMapOf<Int, Int>()
+    var currentQuestionIndex by mutableIntStateOf(0)
+
+    // Style preferences
+    var selectedStyleArchetype by mutableStateOf("Timeless Minimal")
+    val selectedClothingCategories = mutableStateListOf("Smart Casual", "Tailored Layers")
+    var selectedColorPalette by mutableStateOf("Emerald & Warm Ivory")
+    var styleSaved by mutableStateOf(false)
+
+    // Habits & Daily tasks
+    val habits = mutableStateListOf(
+        HabitItem(
+            id = "h1", title = "Morning Mirror Affirmation",
+            subtitle = "Stand tall and name one strength",
+            credits = 20, streak = 8, completedToday = true, category = "Confidence",
+            completedDays = listOf(1, 2, 4, 5, 7, 8, 9, 11, 12, 15, 18, 22, 24, 25, 26, 27, 28, 29)
+        ),
+        HabitItem(
+            id = "h2", title = "60-Second Voice Check-In",
+            subtitle = "Practice warm tone and steady pace",
+            credits = 30, streak = 5, completedToday = false, category = "Communication",
+            completedDays = listOf(3, 6, 10, 14, 19, 25, 26, 27, 28)
+        ),
+        HabitItem(
+            id = "h3", title = "Evening Inner Diary Entry",
+            subtitle = "Write 3 honest lines without judgment",
+            credits = 25, streak = 11, completedToday = false, category = "Emotions",
+            completedDays = listOf(2, 3, 5, 8, 12, 16, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28)
+        ),
+        HabitItem(
+            id = "h4", title = "Intentional Outfit Pairing",
+            subtitle = "Choose colors that lift your presence",
+            credits = 15, streak = 4, completedToday = true, category = "Style",
+            completedDays = listOf(4, 9, 13, 17, 26, 27, 28, 29)
+        )
+    )
+
+    var selectedHabitId by mutableStateOf("h1")
+
+    fun selectedHabit(): HabitItem = habits.firstOrNull { it.id == selectedHabitId } ?: habits.first()
+
+    fun toggleHabit(id: String) {
+        val idx = habits.indexOfFirst { it.id == id }
+        if (idx >= 0) {
+            val item = habits[idx]
+            val nowDone = !item.completedToday
+            totalCredits = (totalCredits + if (nowDone) item.credits else -item.credits).coerceAtLeast(0)
+            val newStreak = if (nowDone) item.streak + 1 else (item.streak - 1).coerceAtLeast(0)
+            val newDays = if (nowDone) {
+                (item.completedDays + 29).distinct()
+            } else {
+                item.completedDays.filter { it != 29 }
+            }
+            habits[idx] = item.copy(completedToday = nowDone, streak = newStreak, completedDays = newDays)
+        }
+    }
+
+    fun addHabit(title: String, subtitle: String, category: String, credits: Int) {
+        if (title.isBlank()) return
+        habits.add(
+            HabitItem(
+                id = "h${habits.size + 1}_${System.currentTimeMillis() % 1000}",
+                title = title.trim(),
+                subtitle = subtitle.trim().ifBlank { "A small daily step forward" },
+                credits = credits,
+                streak = 0,
+                completedToday = false,
+                category = category,
+                completedDays = emptyList()
+            )
+        )
+    }
+
+    val completedHabitsCount: Int get() = habits.count { it.completedToday }
+
+    // Speaking practice simulation
+    var lastSpeakingDurationSec by mutableIntStateOf(48)
+    var lastSpeakingRecorded by mutableStateOf(false)
+
+    // Personal development actions
+    val devActionsCompleted = mutableStateListOf("a1")
+
+    fun toggleDevAction(id: String, points: Int = 15) {
+        if (devActionsCompleted.contains(id)) {
+            devActionsCompleted.remove(id)
+            totalCredits = (totalCredits - points).coerceAtLeast(0)
+        } else {
+            devActionsCompleted.add(id)
+            totalCredits += points
+        }
+    }
+
+    // Emotion calendar & diary
+    val emotionByDay = mutableStateMapOf(
+        1 to EmotionType.CALM, 2 to EmotionType.HAPPY, 3 to EmotionType.HAPPY,
+        4 to EmotionType.EXCITED, 5 to EmotionType.CALM, 6 to EmotionType.ANXIOUS,
+        7 to EmotionType.CALM, 8 to EmotionType.HAPPY, 9 to EmotionType.EXCITED,
+        10 to EmotionType.SAD, 11 to EmotionType.CALM, 12 to EmotionType.HAPPY,
+        13 to EmotionType.HAPPY, 14 to EmotionType.ANXIOUS, 15 to EmotionType.CALM,
+        16 to EmotionType.HAPPY, 17 to EmotionType.EXCITED, 18 to EmotionType.CALM,
+        19 to EmotionType.ANGRY, 20 to EmotionType.CALM, 21 to EmotionType.HAPPY,
+        22 to EmotionType.HAPPY, 23 to EmotionType.EXCITED, 24 to EmotionType.CALM,
+        25 to EmotionType.HAPPY, 26 to EmotionType.EXCITED, 27 to EmotionType.CALM,
+        28 to EmotionType.HAPPY, 29 to EmotionType.CALM
+    )
+    var selectedCalendarDay by mutableIntStateOf(29)
+    var lastMoodEmotion by mutableStateOf(EmotionType.CALM)
+    var lastMoodIntensity by mutableIntStateOf(4)
+
+    val diaryEntries = mutableStateListOf(
+        DiaryEntry(
+            id = "d1", dateLabel = "Dec 28 · 9:15 PM", day = 28, emotion = EmotionType.HAPPY,
+            text = "I spoke up calmly during our team review and felt proud that my point landed clearly without rushing.",
+            aiNote = "Notice how pausing for one breath helped your voice stay warm and grounded."
+        ),
+        DiaryEntry(
+            id = "d2", dateLabel = "Dec 27 · 8:40 PM", day = 27, emotion = EmotionType.CALM,
+            text = "Took a quiet walk before dinner and let go of overthinking tomorrow's presentation.",
+            aiNote = "Resetting your nervous system gently is a strong sign of emotional awareness."
+        )
+    )
+
+    fun saveMoodCheckIn(emotion: EmotionType, intensity: Int, note: String) {
+        lastMoodEmotion = emotion
+        lastMoodIntensity = intensity
+        emotionByDay[29] = emotion
+        totalCredits += 15
+        if (note.isNotBlank()) {
+            diaryEntries.add(
+                0,
+                DiaryEntry(
+                    id = "d${System.currentTimeMillis()}",
+                    dateLabel = "Dec 29 · Check-In",
+                    day = 29,
+                    emotion = emotion,
+                    text = note.trim(),
+                    aiNote = "Thank you for naming how you feel. Awareness is the first step toward calm clarity."
+                )
+            )
+        }
+    }
+
+    fun saveDiaryEntry(text: String, emotion: EmotionType?) {
+        if (text.isBlank()) return
+        if (emotion != null) {
+            emotionByDay[29] = emotion
+        }
+        diaryEntries.add(
+            0,
+            DiaryEntry(
+                id = "d${System.currentTimeMillis()}",
+                dateLabel = "Dec 29 · Inner Diary",
+                day = 29,
+                emotion = emotion,
+                text = text.trim(),
+                aiNote = "Your reflection shows thoughtful honesty. Be gentle with yourself and honor today's progress."
+            )
+        )
+        totalCredits += 25
+    }
+
+    // AI Mentor mini chat
+    val mentorMessages = mutableStateListOf(
+        MentorMessage(false, "Good morning, Maya. You've stayed consistent for 8 days. Would you like a 2-minute confidence reset or a quick speaking tip?")
+    )
+
+    fun sendMentorMessage(text: String) {
+        if (text.isBlank()) return
+        mentorMessages.add(MentorMessage(true, text.trim()))
+        val reply = when {
+            text.contains("confid", ignoreCase = true) ->
+                "Try dropping your shoulders, inhaling for 4 seconds, and ending your next sentence on a calm downward note."
+            text.contains("speak", ignoreCase = true) || text.contains("comm", ignoreCase = true) ->
+                "Start with one clear headline sentence, then pause for a beat. Silence signals poised authority."
+            text.contains("style", ignoreCase = true) ->
+                "Pair a deep emerald layer with warm ivory near your face—it highlights warmth and executive elegance."
+            else ->
+                "Small, steady steps compound quickly. Pick one 5-minute action today and let it count completely."
+        }
+        mentorMessages.add(MentorMessage(false, reply))
+    }
+
+    // Settings & Privacy toggles
+    var notificationsEnabled by mutableStateOf(true)
+    var dailyReminderEnabled by mutableStateOf(true)
+    var royalGlowEnabled by mutableStateOf(true)
+    var diaryLockEnabled by mutableStateOf(true)
+    var aiPersonalizationEnabled by mutableStateOf(true)
+    var analyticsSharingEnabled by mutableStateOf(false)
+}
+
+@Composable
+fun rememberPersonohaAppState(): PersonohaAppState = remember { PersonohaAppState() }
