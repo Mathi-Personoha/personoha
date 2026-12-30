@@ -266,12 +266,6 @@ fun InnerDiaryScreen(appState: PersonohaAppState) {
                 eyebrow = "My Inner Diary · Private",
                 credits = appState.totalCredits
             )
-        },
-        bottomBar = {
-            PersonohaBottomNav(
-                activeScreen = Screen.INNER_DIARY,
-                onNavigateTab = { appState.navigateTab(it) }
-            )
         }
     ) { padding ->
         Column(
@@ -426,12 +420,6 @@ fun DailyHabitsScreen(appState: PersonohaAppState) {
                 eyebrow = "Consistent Growth",
                 onBack = if (appState.canGoBack) ({ appState.popBack() }) else null,
                 credits = appState.totalCredits
-            )
-        },
-        bottomBar = {
-            PersonohaBottomNav(
-                activeScreen = Screen.GROWTH_PLAN,
-                onNavigateTab = { appState.navigateTab(it) }
             )
         }
     ) { padding ->

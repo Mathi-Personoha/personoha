@@ -1,10 +1,14 @@
 package com.example.personoha.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +36,8 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,6 +74,9 @@ import com.example.personoha.ui.theme.LuxuryGold
 import com.example.personoha.ui.theme.MintAccent
 import com.example.personoha.ui.theme.MintGlow
 import com.example.personoha.ui.theme.MutedSage
+import com.example.personoha.ui.theme.NavBorder
+import com.example.personoha.ui.theme.NavEmerald
+import com.example.personoha.ui.theme.NavInactiveSage
 import com.example.personoha.ui.theme.SoftGold
 import com.example.personoha.ui.theme.SoftSage
 import com.example.personoha.ui.theme.TrackEmerald
@@ -487,58 +496,137 @@ fun SectionHeader(
     }
 }
 
+private data class PersonohaNavItem(
+    val screen: Screen,
+    val label: String,
+    val icon: PersonohaIcon
+)
+
+private fun resolveActiveBottomTab(screen: Screen): Screen = when (screen) {
+    Screen.TODAY_DASHBOARD -> Screen.TODAY_DASHBOARD
+    Screen.GROWTH_PLAN,
+    Screen.ASSESSMENT_INTRO,
+    Screen.ASSESSMENT,
+    Screen.PERSONALITY_RESULTS,
+    Screen.TRAIT_DETAIL,
+    Screen.AI_GROWTH_COACH,
+    Screen.CONFIDENCE_DEV,
+    Screen.PERSONAL_DEV,
+    Screen.COMMUNICATION_DEV,
+    Screen.SPEAKING_PRACTICE,
+    Screen.PRACTICE_FEEDBACK,
+    Screen.PERSONAL_STYLE,
+    Screen.STYLE_GUIDE -> Screen.GROWTH_PLAN
+    Screen.INNER_DIARY,
+    Screen.EMOTIONAL_AWARENESS,
+    Screen.MOOD_CHECK_IN,
+    Screen.DAILY_HABITS -> Screen.INNER_DIARY
+    Screen.PROGRESS_DASHBOARD,
+    Screen.MILESTONES,
+    Screen.HABIT_DETAIL -> Screen.PROGRESS_DASHBOARD
+    Screen.PROFILE,
+    Screen.SETTINGS,
+    Screen.PRIVACY_AND_DATA -> Screen.PROFILE
+    else -> Screen.TODAY_DASHBOARD
+}
+
 @Composable
-fun PersonohaBottomNav(
-    activeScreen: Screen,
-    onNavigateTab: (Screen) -> Unit
+fun PersonohaBottomNavigation(
+    currentScreen: Screen,
+    onNavigateTab: (Screen) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val tabs = listOf(
-        Triple(Screen.TODAY_DASHBOARD, "Home", PersonohaIcon.HOME),
-        Triple(Screen.GROWTH_PLAN, "Growth", PersonohaIcon.GROWTH),
-        Triple(Screen.INNER_DIARY, "Journal", PersonohaIcon.JOURNAL),
-        Triple(Screen.PROGRESS_DASHBOARD, "Progress", PersonohaIcon.PROGRESS),
-        Triple(Screen.PROFILE, "Profile", PersonohaIcon.PROFILE)
+    val items = listOf(
+        PersonohaNavItem(Screen.TODAY_DASHBOARD, "HOME", PersonohaIcon.HOME),
+        PersonohaNavItem(Screen.GROWTH_PLAN, "GROWTH", PersonohaIcon.TRENDING_UP),
+        PersonohaNavItem(Screen.INNER_DIARY, "JOURNAL", PersonohaIcon.BOOK_OPEN),
+        PersonohaNavItem(Screen.PROGRESS_DASHBOARD, "PROGRESS", PersonohaIcon.CHART_COMBINED),
+        PersonohaNavItem(Screen.PROFILE, "PROFILE", PersonohaIcon.PROFILE)
     )
+    val activeTab = resolveActiveBottomTab(currentScreen)
+    val shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
-        color = DarkestEmerald.copy(alpha = 0.96f),
-        border = BorderStroke(1.dp, GoldBorder.copy(alpha = 0.35f)),
-        shadowElevation = 12.dp
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(16.dp, shape),
+        shape = shape,
+        color = NavEmerald,
+        border = BorderStroke(1.dp, NavBorder)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
+                .padding(horizontal = 6.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            tabs.forEach { (screen, label, icon) ->
-                val isSelected = activeScreen == screen
+            items.forEach { item ->
+                val isSelected = activeTab == item.screen
+                val tint by animateColorAsState(
+                    targetValue = if (isSelected) LightGold else NavInactiveSage,
+                    animationSpec = tween(200),
+                    label = "navTint"
+                )
+                val indicatorWidth by animateDpAsState(
+                    targetValue = if (isSelected) 22.dp else 0.dp,
+                    animationSpec = tween(220),
+                    label = "navIndicator"
+                )
+
                 Column(
                     modifier = Modifier
+                        .weight(1f)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(if (isSelected) GoldGlow else Color.Transparent)
-                        .clickable { onNavigateTab(screen) }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onNavigateTab(item.screen) }
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
                 ) {
-                    PersonohaLineIcon(
-                        icon = icon,
-                        color = if (isSelected) LightGold else MutedSage,
-                        size = 20.dp
+                    Box(
+                        modifier = Modifier
+                            .width(indicatorWidth)
+                            .height(3.dp)
+                            .clip(CircleShape)
+                            .background(if (isSelected) MintAccent else Color.Transparent)
                     )
-                    Spacer(Modifier.height(3.dp))
+                    Spacer(Modifier.height(5.dp))
+                    PersonohaLineIcon(
+                        icon = item.icon,
+                        color = tint,
+                        size = 21.dp,
+                        strokeWidthDp = if (isSelected) 1.9.dp else 1.6.dp
+                    )
+                    Spacer(Modifier.height(4.dp))
                     Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.3.sp),
-                        color = if (isSelected) LightGold else MutedSage
+                        text = item.label,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            letterSpacing = 0.5.sp
+                        ),
+                        color = tint,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
         }
     }
+}
+
+@Composable
+fun PersonohaBottomNav(
+    activeScreen: Screen,
+    onNavigateTab: (Screen) -> Unit
+) {
+    PersonohaBottomNavigation(
+        currentScreen = activeScreen,
+        onNavigateTab = onNavigateTab
+    )
 }
 
 @Composable

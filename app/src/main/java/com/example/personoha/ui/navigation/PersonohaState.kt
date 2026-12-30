@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.navigation.NavHostController
 import com.example.personoha.ui.theme.MoodAngryColor
 import com.example.personoha.ui.theme.MoodAnxiousColor
 import com.example.personoha.ui.theme.MoodCalmColor
@@ -162,34 +163,52 @@ val PersonohaAssessmentQuestions = listOf(
 
 @Stable
 class PersonohaAppState {
-    private val backStack = mutableStateListOf(Screen.SPLASH)
+    private var navController: NavHostController? = null
+    var currentScreenState by mutableStateOf(Screen.SPLASH)
+        internal set
+
+    fun bindNavController(controller: NavHostController) {
+        navController = controller
+    }
 
     val currentScreen: Screen
-        get() = backStack.lastOrNull() ?: Screen.WELCOME
+        get() = currentScreenState
 
     val canGoBack: Boolean
-        get() = backStack.size > 1
+        get() = navController?.previousBackStackEntry != null
 
     fun navigate(screen: Screen) {
         if (currentScreen != screen) {
-            backStack.add(screen)
+            currentScreenState = screen
+            navController?.navigate(screen.name) {
+                launchSingleTop = true
+            }
         }
     }
 
     fun navigateTab(screen: Screen) {
-        backStack.clear()
-        backStack.add(screen)
+        if (currentScreen != screen) {
+            currentScreenState = screen
+            navController?.navigate(screen.name) {
+                popUpTo(Screen.TODAY_DASHBOARD.name) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
     }
 
     fun resetTo(screen: Screen) {
-        backStack.clear()
-        backStack.add(screen)
+        currentScreenState = screen
+        navController?.navigate(screen.name) {
+            popUpTo(0) { inclusive = true }
+            launchSingleTop = true
+        }
     }
 
     fun popBack() {
-        if (backStack.size > 1) {
-            backStack.removeAt(backStack.lastIndex)
-        }
+        navController?.popBackStack()
     }
 
     // User profile

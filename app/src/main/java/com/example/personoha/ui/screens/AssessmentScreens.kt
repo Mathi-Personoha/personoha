@@ -79,12 +79,6 @@ fun TodayDashboardScreen(appState: PersonohaAppState) {
                 eyebrow = "Tuesday · Dec 29, 2026",
                 credits = appState.totalCredits
             )
-        },
-        bottomBar = {
-            PersonohaBottomNav(
-                activeScreen = Screen.TODAY_DASHBOARD,
-                onNavigateTab = { appState.navigateTab(it) }
-            )
         }
     ) { padding ->
         Column(
@@ -594,12 +588,6 @@ fun GrowthPlanScreen(appState: PersonohaAppState) {
                 title = "My Growth Plan",
                 eyebrow = "Weekly Path",
                 credits = appState.totalCredits
-            )
-        },
-        bottomBar = {
-            PersonohaBottomNav(
-                activeScreen = Screen.GROWTH_PLAN,
-                onNavigateTab = { appState.navigateTab(it) }
             )
         }
     ) { padding ->

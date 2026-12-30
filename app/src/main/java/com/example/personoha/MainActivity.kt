@@ -2,11 +2,23 @@ package com.example.personoha
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.example.personoha.ui.components.PersonohaBottomNavigation
 import com.example.personoha.ui.navigation.Screen
 import com.example.personoha.ui.navigation.rememberPersonohaAppState
 import com.example.personoha.ui.screens.AiGrowthCoachScreen
@@ -39,7 +51,18 @@ import com.example.personoha.ui.screens.TodayDashboardScreen
 import com.example.personoha.ui.screens.TraitDetailScreen
 import com.example.personoha.ui.screens.WelcomeOnboardingScreen
 import com.example.personoha.ui.screens.YourPaceScreen
+import com.example.personoha.ui.theme.DeepEmerald
 import com.example.personoha.ui.theme.PersonohaTheme
+
+private val AuthAndOnboardingScreens = setOf(
+    Screen.SPLASH,
+    Screen.WELCOME,
+    Screen.SIGN_IN,
+    Screen.CREATE_ACCOUNT,
+    Screen.GROWTH_GOALS,
+    Screen.YOUR_PACE,
+    Screen.PLAN_READY
+)
 
 class MainActivity : ComponentActivity() {
 
@@ -55,62 +78,91 @@ class MainActivity : ComponentActivity() {
         setContent {
             PersonohaTheme {
                 val appState = rememberPersonohaAppState()
+                val navController = rememberNavController()
+                appState.bindNavController(navController)
 
-                BackHandler(enabled = appState.canGoBack && appState.currentScreen != Screen.SPLASH) {
-                    appState.popBack()
+                val navBackStackEntry by navController.currentBackStackEntryAsState()
+                val currentRoute = navBackStackEntry?.destination?.route
+                val currentScreen = currentRoute?.let { route ->
+                    Screen.entries.firstOrNull { it.name == route }
+                } ?: appState.currentScreen
+
+                LaunchedEffect(currentScreen) {
+                    appState.currentScreenState = currentScreen
                 }
 
-                Crossfade(
-                    targetState = appState.currentScreen,
-                    animationSpec = tween(durationMillis = 360),
-                    label = "Personoha Navigation"
-                ) { screen ->
-                    when (screen) {
-                        Screen.SPLASH -> PersonohaSplashScreen(
-                            onFinished = { appState.resetTo(Screen.WELCOME) }
-                        )
+                val showBottomBar = currentScreen !in AuthAndOnboardingScreens
+
+                Scaffold(
+                    containerColor = DeepEmerald,
+                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                    bottomBar = {
+                        if (showBottomBar) {
+                            PersonohaBottomNavigation(
+                                currentScreen = currentScreen,
+                                onNavigateTab = { tabScreen ->
+                                    appState.navigateTab(tabScreen)
+                                }
+                            )
+                        }
+                    }
+                ) { innerPadding ->
+                    NavHost(
+                        navController = navController,
+                        startDestination = Screen.SPLASH.name,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(innerPadding),
+                        enterTransition = { fadeIn(animationSpec = tween(240)) },
+                        exitTransition = { fadeOut(animationSpec = tween(240)) }
+                    ) {
+                        composable(Screen.SPLASH.name) {
+                            PersonohaSplashScreen {
+                                appState.resetTo(Screen.WELCOME)
+                            }
+                        }
 
                         // Module 1: Onboarding & Account (Screens 01–06)
-                        Screen.WELCOME -> WelcomeOnboardingScreen(appState)
-                        Screen.SIGN_IN -> SignInScreen(appState)
-                        Screen.CREATE_ACCOUNT -> CreateAccountScreen(appState)
-                        Screen.GROWTH_GOALS -> GrowthGoalsScreen(appState)
-                        Screen.YOUR_PACE -> YourPaceScreen(appState)
-                        Screen.PLAN_READY -> PlanReadyScreen(appState)
+                        composable(Screen.WELCOME.name) { WelcomeOnboardingScreen(appState) }
+                        composable(Screen.SIGN_IN.name) { SignInScreen(appState) }
+                        composable(Screen.CREATE_ACCOUNT.name) { CreateAccountScreen(appState) }
+                        composable(Screen.GROWTH_GOALS.name) { GrowthGoalsScreen(appState) }
+                        composable(Screen.YOUR_PACE.name) { YourPaceScreen(appState) }
+                        composable(Screen.PLAN_READY.name) { PlanReadyScreen(appState) }
 
                         // Module 2: Personality Assessment & Dashboard (Screens 07–12)
-                        Screen.TODAY_DASHBOARD -> TodayDashboardScreen(appState)
-                        Screen.ASSESSMENT_INTRO -> AssessmentIntroScreen(appState)
-                        Screen.ASSESSMENT -> PersonalityAssessmentScreen(appState)
-                        Screen.PERSONALITY_RESULTS -> PersonalityResultsScreen(appState)
-                        Screen.TRAIT_DETAIL -> TraitDetailScreen(appState)
-                        Screen.GROWTH_PLAN -> GrowthPlanScreen(appState)
+                        composable(Screen.TODAY_DASHBOARD.name) { TodayDashboardScreen(appState) }
+                        composable(Screen.ASSESSMENT_INTRO.name) { AssessmentIntroScreen(appState) }
+                        composable(Screen.ASSESSMENT.name) { PersonalityAssessmentScreen(appState) }
+                        composable(Screen.PERSONALITY_RESULTS.name) { PersonalityResultsScreen(appState) }
+                        composable(Screen.TRAIT_DETAIL.name) { TraitDetailScreen(appState) }
+                        composable(Screen.GROWTH_PLAN.name) { GrowthPlanScreen(appState) }
 
                         // Module 3: AI Personal Mentor (Screens 13–18)
-                        Screen.AI_GROWTH_COACH -> AiGrowthCoachScreen(appState)
-                        Screen.CONFIDENCE_DEV -> ConfidenceDevScreen(appState)
-                        Screen.PERSONAL_DEV -> PersonalDevScreen(appState)
-                        Screen.COMMUNICATION_DEV -> CommunicationDevScreen(appState)
-                        Screen.SPEAKING_PRACTICE -> SpeakingPracticeScreen(appState)
-                        Screen.PRACTICE_FEEDBACK -> PracticeFeedbackScreen(appState)
+                        composable(Screen.AI_GROWTH_COACH.name) { AiGrowthCoachScreen(appState) }
+                        composable(Screen.CONFIDENCE_DEV.name) { ConfidenceDevScreen(appState) }
+                        composable(Screen.PERSONAL_DEV.name) { PersonalDevScreen(appState) }
+                        composable(Screen.COMMUNICATION_DEV.name) { CommunicationDevScreen(appState) }
+                        composable(Screen.SPEAKING_PRACTICE.name) { SpeakingPracticeScreen(appState) }
+                        composable(Screen.PRACTICE_FEEDBACK.name) { PracticeFeedbackScreen(appState) }
 
                         // Module 4: Personal Style & Appearance (Screens 19–20)
-                        Screen.PERSONAL_STYLE -> PersonalStyleScreen(appState)
-                        Screen.STYLE_GUIDE -> StyleGuideScreen(appState)
+                        composable(Screen.PERSONAL_STYLE.name) { PersonalStyleScreen(appState) }
+                        composable(Screen.STYLE_GUIDE.name) { StyleGuideScreen(appState) }
 
                         // Module 5: Emotional Development & Inner Diary (Screens 21–24)
-                        Screen.EMOTIONAL_AWARENESS -> EmotionalAwarenessScreen(appState)
-                        Screen.MOOD_CHECK_IN -> MoodCheckInScreen(appState)
-                        Screen.INNER_DIARY -> InnerDiaryScreen(appState)
-                        Screen.DAILY_HABITS -> DailyHabitsScreen(appState)
+                        composable(Screen.EMOTIONAL_AWARENESS.name) { EmotionalAwarenessScreen(appState) }
+                        composable(Screen.MOOD_CHECK_IN.name) { MoodCheckInScreen(appState) }
+                        composable(Screen.INNER_DIARY.name) { InnerDiaryScreen(appState) }
+                        composable(Screen.DAILY_HABITS.name) { DailyHabitsScreen(appState) }
 
                         // Module 6: Growth Tracking, Profile & Settings (Screens 25–30)
-                        Screen.HABIT_DETAIL -> HabitDetailScreen(appState)
-                        Screen.PROGRESS_DASHBOARD -> ProgressDashboardScreen(appState)
-                        Screen.MILESTONES -> MilestonesScreen(appState)
-                        Screen.PROFILE -> ProfileScreen(appState)
-                        Screen.SETTINGS -> SettingsScreen(appState)
-                        Screen.PRIVACY_AND_DATA -> PrivacyAndDataScreen(appState)
+                        composable(Screen.HABIT_DETAIL.name) { HabitDetailScreen(appState) }
+                        composable(Screen.PROGRESS_DASHBOARD.name) { ProgressDashboardScreen(appState) }
+                        composable(Screen.MILESTONES.name) { MilestonesScreen(appState) }
+                        composable(Screen.PROFILE.name) { ProfileScreen(appState) }
+                        composable(Screen.SETTINGS.name) { SettingsScreen(appState) }
+                        composable(Screen.PRIVACY_AND_DATA.name) { PrivacyAndDataScreen(appState) }
                     }
                 }
             }

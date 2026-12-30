@@ -69,7 +69,6 @@ import com.example.personoha.ui.theme.GoldBorder
 import com.example.personoha.ui.theme.GoldBorderStrong
 import com.example.personoha.ui.theme.GoldGlow
 import com.example.personoha.ui.theme.LightGold
-import com.example.personoha.ui.theme.LuxuryGold
 import com.example.personoha.ui.theme.MintAccent
 import com.example.personoha.ui.theme.MintGlow
 import com.example.personoha.ui.theme.MutedSage
@@ -88,7 +87,7 @@ fun WelcomeOnboardingScreen(appState: PersonohaAppState) {
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp, vertical = 14.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -150,18 +149,73 @@ fun WelcomeOnboardingScreen(appState: PersonohaAppState) {
                 }
             }
 
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(14.dp))
 
-            // Three core benefits
+            // Quick highlight pills strip
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                HighlightChip(
+                    icon = PersonohaIcon.SHIELD,
+                    label = "100% Private",
+                    modifier = Modifier.weight(1f)
+                )
+                HighlightChip(
+                    icon = PersonohaIcon.MESSAGE,
+                    label = "AI Mentor",
+                    modifier = Modifier.weight(1f)
+                )
+                HighlightChip(
+                    icon = PersonohaIcon.FLAME,
+                    label = "Daily Rituals",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            // Core highlights card
             PersonohaCard {
+                Text(
+                    text = "WHY PERSONOHA",
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.6.sp),
+                    color = MintAccent
+                )
+                Spacer(Modifier.height(12.dp))
                 BenefitRow(PersonohaIcon.COMPASS, "Understand Yourself", "Gentle insights into your strengths & inner rhythm.")
                 Spacer(Modifier.height(14.dp))
                 BenefitRow(PersonohaIcon.GROWTH, "Build Better Habits", "Small, realistic daily practices that actually stick.")
                 Spacer(Modifier.height(14.dp))
                 BenefitRow(PersonohaIcon.SPARKLES, "Grow Everyday", "Celebrate progress with your private AI mentor.")
+                Spacer(Modifier.height(14.dp))
+                BenefitRow(PersonohaIcon.HEART, "Private Emotion Diary", "Reflect freely with mindful mood & thought check-ins.")
+                Spacer(Modifier.height(14.dp))
+                BenefitRow(PersonohaIcon.PALETTE, "Style & Presence", "Align your inner confidence with your daily expression.")
             }
 
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(16.dp))
+
+            // Trust & safety highlight
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(CardEmeraldDeep.copy(alpha = 0.72f))
+                    .border(1.dp, GoldBorder, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PersonohaLineIcon(PersonohaIcon.LOCK, MintAccent, size = 16.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = "Your reflections stay yours — calm, encrypted & judgment-free.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SoftSage
+                )
+            }
+
+            Spacer(Modifier.height(18.dp))
 
             PersonohaPrimaryButton(
                 text = "Get Started",
@@ -193,6 +247,32 @@ fun WelcomeOnboardingScreen(appState: PersonohaAppState) {
 
             Spacer(Modifier.height(10.dp))
         }
+    }
+}
+
+@Composable
+private fun HighlightChip(
+    icon: PersonohaIcon,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(CardEmeraldDeep.copy(alpha = 0.85f))
+            .border(1.dp, GoldBorder, RoundedCornerShape(14.dp))
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        PersonohaLineIcon(icon = icon, color = LightGold, size = 14.dp)
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = WarmIvory,
+            maxLines = 1
+        )
     }
 }
 

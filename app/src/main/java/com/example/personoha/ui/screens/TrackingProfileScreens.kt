@@ -185,12 +185,6 @@ fun ProgressDashboardScreen(appState: PersonohaAppState) {
                 eyebrow = "Progress Dashboard",
                 credits = appState.totalCredits
             )
-        },
-        bottomBar = {
-            PersonohaBottomNav(
-                activeScreen = Screen.PROGRESS_DASHBOARD,
-                onNavigateTab = { appState.navigateTab(it) }
-            )
         }
     ) { padding ->
         Column(
@@ -357,12 +351,6 @@ fun ProfileScreen(appState: PersonohaAppState) {
                 title = "Profile",
                 eyebrow = "Personal Space",
                 credits = appState.totalCredits
-            )
-        },
-        bottomBar = {
-            PersonohaBottomNav(
-                activeScreen = Screen.PROFILE,
-                onNavigateTab = { appState.navigateTab(it) }
             )
         }
     ) { padding ->
