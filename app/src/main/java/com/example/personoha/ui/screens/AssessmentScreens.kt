@@ -1,9 +1,21 @@
 package com.example.personoha.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,14 +35,23 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.personoha.R
 import com.example.personoha.ui.components.AiMentorIllustration
 import com.example.personoha.ui.components.CreditsBadge
 import com.example.personoha.ui.components.IconCircleBadge
@@ -53,6 +74,7 @@ import com.example.personoha.ui.theme.CardEmerald
 import com.example.personoha.ui.theme.CardEmeraldDeep
 import com.example.personoha.ui.theme.DarkForest
 import com.example.personoha.ui.theme.DarkestEmerald
+import com.example.personoha.ui.theme.DeepEmerald
 import com.example.personoha.ui.theme.GoldBorder
 import com.example.personoha.ui.theme.GoldBorderStrong
 import com.example.personoha.ui.theme.GoldGlow
@@ -64,48 +86,167 @@ import com.example.personoha.ui.theme.MutedSage
 import com.example.personoha.ui.theme.SoftGold
 import com.example.personoha.ui.theme.SoftSage
 import com.example.personoha.ui.theme.WarmIvory
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 // SCREEN 07 – TODAY DASHBOARD
 @Composable
 fun TodayDashboardScreen(appState: PersonohaAppState) {
     val completed = appState.completedHabitsCount
     val total = appState.habits.size.coerceAtLeast(1)
-    val progress = completed.toFloat() / total
+    val targetProgress = completed.toFloat() / total
+    val animatedProgress by animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
+        label = "dashboardProgress"
+    )
 
-    ScreenScaffold(
-        topBar = {
+    var contentVisible by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { contentVisible = true }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "dashboardAtmosphere")
+    val particlePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 6400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "dashboardParticles"
+    )
+    val sunGlowAlpha by infiniteTransition.animateFloat(
+        initialValue = 0.14f,
+        targetValue = 0.26f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "peakSunGlow"
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        DarkestEmerald,
+                        DeepEmerald,
+                        DarkForest.copy(alpha = 0.85f),
+                        DeepEmerald
+                    )
+                )
+            )
+    ) {
+        // Realistic mountain climbing background (upper-right climber & sunrise composition)
+        Image(
+            painter = painterResource(id = R.drawable.personoha_climbing_bg),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alpha = 0.58f,
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // Smooth emerald gradient scrim: clear upper-right climber, deep readable lower half
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to DarkestEmerald.copy(alpha = 0.42f),
+                        0.28f to DeepEmerald.copy(alpha = 0.22f),
+                        0.55f to DeepEmerald.copy(alpha = 0.74f),
+                        1.0f to DarkestEmerald.copy(alpha = 0.92f)
+                    )
+                )
+        )
+
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+
+            // Soft golden sunlight glow near upper-right mountain peak
+            val peakSun = Offset(w * 0.76f, h * 0.20f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        LightGold.copy(alpha = sunGlowAlpha),
+                        LuxuryGold.copy(alpha = sunGlowAlpha * 0.35f),
+                        Color.Transparent
+                    ),
+                    center = peakSun,
+                    radius = w * 0.52f
+                ),
+                radius = w * 0.52f,
+                center = peakSun
+            )
+
+            // Tiny floating golden particles
+            val particles = listOf(
+                Triple(0.18f, 0.24f, 0.0f),
+                Triple(0.68f, 0.16f, 1.3f),
+                Triple(0.84f, 0.30f, 2.4f),
+                Triple(0.26f, 0.54f, 3.6f),
+                Triple(0.74f, 0.64f, 4.8f),
+                Triple(0.45f, 0.38f, 5.5f)
+            )
+            particles.forEachIndexed { idx, (px, py, offset) ->
+                val dx = cos(particlePhase * 0.7f + offset) * 3.dp.toPx()
+                val dy = sin(particlePhase + offset) * 5.dp.toPx()
+                val alpha = (0.28f + 0.32f * sin(particlePhase + offset)).coerceIn(0.12f, 0.60f)
+                drawCircle(
+                    color = if (idx % 2 == 0) LightGold.copy(alpha = alpha) else MintAccent.copy(alpha = alpha * 0.65f),
+                    radius = if (idx % 3 == 0) 2.dp.toPx() else 1.4.dp.toPx(),
+                    center = Offset(w * px + dx, h * py + dy)
+                )
+            }
+        }
+
+        Column(modifier = Modifier.fillMaxSize()) {
             PersonohaTopBar(
                 title = "Good morning, ${appState.userName}",
                 eyebrow = "Tuesday · Dec 29, 2026",
                 credits = appState.totalCredits
             )
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-        ) {
-            // Daily motivation quote
-            PersonohaCard(backgroundColor = CardEmeraldDeep, borderColor = GoldBorderStrong) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    PersonohaLineIcon(PersonohaIcon.SPARKLES, LightGold, size = 18.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text("DAILY MOTIVATION", style = MaterialTheme.typography.labelSmall, color = LightGold)
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = "“Confidence grows quietly every time you keep a small promise to yourself.”",
-                    style = MaterialTheme.typography.bodyLarge.copy(fontStyle = FontStyle.Italic),
-                    color = WarmIvory
-                )
-            }
 
-            Spacer(Modifier.height(14.dp))
+            AnimatedVisibility(
+                visible = contentVisible,
+                enter = fadeIn(tween(420)) + slideInVertically(tween(420)) { it / 16 },
+                modifier = Modifier.weight(1f)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp, vertical = 8.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    // Daily motivation quote (left-aligned so upper-right climber & sunrise shine clearly)
+                    PersonohaCard(
+                        backgroundColor = CardEmeraldDeep.copy(alpha = 0.72f),
+                        borderColor = GoldBorderStrong,
+                        modifier = Modifier.padding(end = 96.dp)
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            PersonohaLineIcon(PersonohaIcon.SPARKLES, LightGold, size = 16.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("DAILY MOTIVATION", style = MaterialTheme.typography.labelSmall, color = LightGold)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "“Confidence grows quietly every time you keep a small promise to yourself.”",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontStyle = FontStyle.Italic),
+                            color = WarmIvory
+                        )
+                    }
 
-            // Daily progress card
-            PersonohaCard(onClick = { appState.navigateTab(Screen.PROGRESS_DASHBOARD) }) {
+                    Spacer(Modifier.height(14.dp))
+
+                    // Daily progress card
+                    PersonohaCard(
+                        backgroundColor = CardEmerald.copy(alpha = 0.76f),
+                        onClick = { appState.navigateTab(Screen.PROGRESS_DASHBOARD) }
+                    ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -115,10 +256,10 @@ fun TodayDashboardScreen(appState: PersonohaAppState) {
                         Text("TODAY'S PROGRESS", style = MaterialTheme.typography.labelSmall, color = MintAccent)
                         Text("$completed of $total tasks complete", style = MaterialTheme.typography.titleLarge, color = WarmIvory)
                     }
-                    Text("${(progress * 100).toInt()}%", style = MaterialTheme.typography.headlineMedium, color = LightGold)
+                    Text("${(targetProgress * 100).toInt()}%", style = MaterialTheme.typography.headlineMedium, color = LightGold)
                 }
                 Spacer(Modifier.height(12.dp))
-                PersonohaProgressBar(progress = progress, height = 10.dp)
+                PersonohaProgressBar(progress = animatedProgress, height = 10.dp)
                 Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -133,7 +274,7 @@ fun TodayDashboardScreen(appState: PersonohaAppState) {
 
             // AI Personal Mentor card
             PersonohaCard(
-                backgroundColor = Color(0xFF0C3F36),
+                backgroundColor = Color(0xFF0C3F36).copy(alpha = 0.80f),
                 borderColor = MintAccent.copy(alpha = 0.45f),
                 onClick = { appState.navigate(Screen.AI_GROWTH_COACH) }
             ) {
@@ -158,6 +299,7 @@ fun TodayDashboardScreen(appState: PersonohaAppState) {
                 PersonohaCard(
                     onClick = { appState.toggleHabit(habit.id) },
                     modifier = Modifier.padding(bottom = 10.dp),
+                    backgroundColor = CardEmerald.copy(alpha = 0.78f),
                     borderColor = if (habit.completedToday) MintAccent.copy(alpha = 0.5f) else GoldBorder
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -213,7 +355,24 @@ fun TodayDashboardScreen(appState: PersonohaAppState) {
                     onClick = { appState.navigate(Screen.SPEAKING_PRACTICE) }
                 )
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(modifier = Modifier.weight(1f).height(1.dp).background(GoldBorder))
+                Text(
+                    text = "“Every version of you deserves to grow.”",
+                    style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
+                    color = SoftGold,
+                    textAlign = TextAlign.Center
+                )
+                Box(modifier = Modifier.weight(1f).height(1.dp).background(GoldBorder))
+            }
+            Spacer(Modifier.height(18.dp))
+                }
+            }
         }
     }
 }

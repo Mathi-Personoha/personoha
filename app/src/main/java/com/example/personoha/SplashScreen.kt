@@ -56,7 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.personoha.ui.components.PersonohaBrandMark
+import com.example.personoha.ui.components.PersonohaLogo
 import com.example.personoha.ui.theme.DarkestEmerald
 import com.example.personoha.ui.theme.GoldBorderStrong
 import com.example.personoha.ui.theme.LightGold
@@ -140,85 +140,62 @@ fun PersonohaSplashScreen(
                 .alpha(contentAlpha),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(Modifier.height(34.dp))
+            Spacer(Modifier.weight(0.32f))
 
-            // Brand emblem & title nestled in the calm starry sky
-            PersonohaBrandMark(size = 64.dp, showWordmark = false)
+            // Official Personoha laurel-wreath crowned P logo with fade-in, light flash, pop & orbital sparkles
+            PersonohaLogo(
+                size = 132.dp,
+                showGlow = true,
+                animated = true,
+                entranceAnimated = !isPreview,
+                showBrandName = false
+            )
 
-            Spacer(Modifier.height(14.dp))
+            // Open lower-middle stage showcasing the misty emerald mountain peak & golden sunrise
+            Spacer(Modifier.weight(1f))
 
             Text(
                 text = "Personoha",
-                fontSize = 38.sp,
+                fontSize = 42.sp,
                 fontFamily = FontFamily.Serif,
                 fontWeight = FontWeight.Bold,
                 color = LightGold,
-                letterSpacing = 0.5.sp
+                letterSpacing = 0.6.sp
             )
 
             Spacer(Modifier.height(6.dp))
 
             Text(
                 text = "Your Personal Growth Companion",
-                color = WarmIvory.copy(alpha = 0.92f),
+                color = WarmIvory.copy(alpha = 0.94f),
                 fontSize = 15.sp,
                 textAlign = TextAlign.Center
             )
 
-            // Open center stage showcasing the climber, golden trail & sunrise summit
-            Spacer(Modifier.weight(1f))
-
-            SparklingLuxuryQuote(
-                quote = "Your growth is your greatest luxury"
-            )
-
-            Spacer(Modifier.height(22.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                SplashBenefit("◎", "Understand", "Yourself")
-                SplashBenefit("↗", "Build", "Better Habits")
-                SplashBenefit("❋", "Grow", "Everyday")
-            }
-
             Spacer(Modifier.height(26.dp))
 
-            Text(
-                text = "Loading Your Growth Space ...",
-                color = SoftSage,
-                fontSize = 13.sp,
-                letterSpacing = 0.3.sp
-            )
-
-            Spacer(Modifier.height(12.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier
+                    .width(216.dp)
+                    .height(7.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(TrackEmerald.copy(alpha = 0.65f))
+                    .border(0.8.dp, LuxuryGold.copy(alpha = 0.5f), RoundedCornerShape(50))
             ) {
-                LinearProgressIndicator(
-                    progress = { progress },
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(50)),
-                    color = LightGold,
-                    trackColor = TrackEmerald.copy(alpha = 0.85f)
-                )
-
-                Spacer(Modifier.width(12.dp))
-
-                Text(
-                    text = "${(progress * 100).toInt()}%",
-                    color = WarmIvory,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
+                        .fillMaxWidth(progress.coerceIn(0.02f, 1f))
+                        .height(7.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(LuxuryGold, LightGold)
+                            )
+                        )
                 )
             }
 
-            Spacer(Modifier.height(28.dp))
+            Spacer(Modifier.height(42.dp))
         }
     }
 }

@@ -1,8 +1,21 @@
 package com.example.personoha.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -36,19 +49,30 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -81,6 +105,619 @@ import com.example.personoha.ui.theme.SoftGold
 import com.example.personoha.ui.theme.SoftSage
 import com.example.personoha.ui.theme.TrackEmerald
 import com.example.personoha.ui.theme.WarmIvory
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
+
+private data class GoldenSparkParticle(
+    val angleRad: Float,
+    val baseRadiusFrac: Float,
+    val outwardDriftFrac: Float,
+    val upwardDriftFrac: Float,
+    val sidewaysAmpDp: Float,
+    val sizeDp: Float,
+    val phaseOffset: Float,
+    val speedMult: Float,
+    val maxAlpha: Float,
+    val isBokeh: Boolean,
+    val isStar: Boolean,
+    val isIvoryTint: Boolean
+)
+
+@Composable
+fun PersonohaLogo(
+    modifier: Modifier = Modifier,
+    size: Dp = 64.dp,
+    showGlow: Boolean = true,
+    animated: Boolean = true,
+    entranceAnimated: Boolean = false,
+    showSparks: Boolean = true,
+    showBrandName: Boolean = false,
+    subtitle: String? = "Your Personal Growth Companion"
+) {
+    val scope = rememberCoroutineScope()
+    var isVisible by remember { mutableStateOf(!entranceAnimated) }
+    val popScale = remember { Animatable(if (entranceAnimated) 0.5f else 1.0f) }
+    val flashAlpha = remember { Animatable(0f) }
+    val tapScale = remember { Animatable(1f) }
+
+    LaunchedEffect(entranceAnimated) {
+        if (entranceAnimated) {
+            delay(160)
+            isVisible = true
+            launch {
+                popScale.animateTo(1.2f, animationSpec = tween(420, easing = FastOutSlowInEasing))
+                popScale.animateTo(1.0f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+            }
+            launch {
+                flashAlpha.animateTo(0.75f, animationSpec = tween(300, easing = FastOutSlowInEasing))
+                flashAlpha.animateTo(0f, animationSpec = tween(650, easing = FastOutSlowInEasing))
+            }
+        }
+    }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "personohaLogoGlow")
+    val continuousGlow by infiniteTransition.animateFloat(
+        initialValue = 0.24f,
+        targetValue = 0.52f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "logoGlowAlpha"
+    )
+    val sparklePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 4800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "logoSparkles"
+    )
+    val shineSweep by infiniteTransition.animateFloat(
+        initialValue = -0.4f,
+        targetValue = 1.4f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "logoShineSweep"
+    )
+    val particleFlow by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 7200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "goldenSparkFlow"
+    )
+
+    // Pre-computed asymmetrical golden spark, dust & bokeh particles around the emblem
+    val sparkParticles = remember {
+        val rng = Random(20261231)
+        List(160) { idx ->
+            // Bias density closer to the circular emblem (0.58..1.38) without crowding center P
+            val t = rng.nextFloat()
+            val radiusFrac = 0.56f + (t * t) * 0.88f
+            val isBokeh = idx % 13 == 0
+            val isStar = !isBokeh && idx % 11 == 0
+            GoldenSparkParticle(
+                angleRad = rng.nextFloat() * (2f * PI).toFloat(),
+                baseRadiusFrac = radiusFrac,
+                outwardDriftFrac = 0.04f + rng.nextFloat() * 0.14f,
+                upwardDriftFrac = 0.05f + rng.nextFloat() * 0.18f,
+                sidewaysAmpDp = 1.5f + rng.nextFloat() * 5.0f,
+                sizeDp = when {
+                    isBokeh -> 3.6f + rng.nextFloat() * 4.4f
+                    isStar -> 2.8f + rng.nextFloat() * 2.6f
+                    else -> 0.7f + rng.nextFloat() * 1.5f
+                },
+                phaseOffset = rng.nextFloat(),
+                speedMult = if (idx % 3 == 0) 2f else 1f,
+                maxAlpha = when {
+                    isBokeh -> 0.18f + rng.nextFloat() * 0.24f
+                    isStar -> 0.55f + rng.nextFloat() * 0.40f
+                    else -> 0.35f + rng.nextFloat() * 0.55f
+                },
+                isBokeh = isBokeh,
+                isStar = isStar,
+                isIvoryTint = idx % 5 == 0
+            )
+        }
+    }
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        AnimatedVisibility(
+            visible = isVisible,
+            enter = fadeIn(tween(420)) + scaleIn(initialScale = 0.7f, animationSpec = tween(420))
+        ) {
+            val glowCanvasSize = if (showGlow || entranceAnimated) {
+                if (showSparks) size * 1.72f else size * 1.38f
+            } else {
+                size
+            }
+            Box(
+                modifier = Modifier
+                    .size(glowCanvasSize)
+                    .graphicsLayer {
+                        val combined = popScale.value * tapScale.value
+                        scaleX = combined
+                        scaleY = combined
+                    }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        scope.launch {
+                            tapScale.animateTo(1.12f, animationSpec = tween(120, easing = FastOutSlowInEasing))
+                            tapScale.animateTo(1.0f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy))
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                if (showGlow || entranceAnimated) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val r = this.size.minDimension / 2f
+                        val emblemR = size.toPx() / 2f
+                        val effectiveGlow = if (animated) continuousGlow else 0.32f
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    LightGold.copy(alpha = (effectiveGlow + flashAlpha.value).coerceAtMost(0.95f)),
+                                    LuxuryGold.copy(alpha = effectiveGlow * 0.42f),
+                                    Color(0xFFB98B32).copy(alpha = effectiveGlow * 0.14f),
+                                    Color.Transparent
+                                ),
+                                center = center,
+                                radius = r
+                            ),
+                            radius = r,
+                            center = center
+                        )
+
+                        // Sweeping golden light-trail ribbons above & below the logo (exact aesthetic)
+                        if (showSparks && size >= 44.dp) {
+                            val ribbonBrushTop = Brush.sweepGradient(
+                                listOf(
+                                    Color.Transparent,
+                                    LightGold.copy(alpha = 0.78f),
+                                    WarmIvory.copy(alpha = 0.60f),
+                                    LuxuryGold.copy(alpha = 0.25f),
+                                    Color.Transparent
+                                )
+                            )
+                            drawArc(
+                                brush = ribbonBrushTop,
+                                startAngle = 215f,
+                                sweepAngle = 115f,
+                                useCenter = false,
+                                topLeft = Offset(center.x - emblemR * 1.24f, center.y - emblemR * 1.22f),
+                                size = androidx.compose.ui.geometry.Size(emblemR * 2.48f, emblemR * 2.28f),
+                                style = Stroke(width = 2.0.dp.toPx(), cap = StrokeCap.Round)
+                            )
+                            val ribbonBrushBottom = Brush.sweepGradient(
+                                listOf(
+                                    Color.Transparent,
+                                    LuxuryGold.copy(alpha = 0.28f),
+                                    LightGold.copy(alpha = 0.85f),
+                                    WarmIvory.copy(alpha = 0.65f),
+                                    LightGold.copy(alpha = 0.32f),
+                                    Color.Transparent
+                                )
+                            )
+                            drawArc(
+                                brush = ribbonBrushBottom,
+                                startAngle = 24f,
+                                sweepAngle = 132f,
+                                useCenter = false,
+                                topLeft = Offset(center.x - emblemR * 1.22f, center.y - emblemR * 1.04f),
+                                size = androidx.compose.ui.geometry.Size(emblemR * 2.44f, emblemR * 2.24f),
+                                style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
+                            )
+
+                            // Top & bottom metallic flare spots on the golden ring
+                            val flareAlpha = (0.55f + 0.35f * sin(sparklePhase)).coerceIn(0.35f, 0.95f)
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    listOf(WarmIvory.copy(alpha = flareAlpha), LightGold.copy(alpha = flareAlpha * 0.4f), Color.Transparent),
+                                    center = Offset(center.x, center.y - emblemR),
+                                    radius = emblemR * 0.28f
+                                ),
+                                radius = emblemR * 0.28f,
+                                center = Offset(center.x, center.y - emblemR)
+                            )
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    listOf(WarmIvory.copy(alpha = flareAlpha), LightGold.copy(alpha = flareAlpha * 0.4f), Color.Transparent),
+                                    center = Offset(center.x, center.y + emblemR),
+                                    radius = emblemR * 0.30f
+                                ),
+                                radius = emblemR * 0.30f,
+                                center = Offset(center.x, center.y + emblemR)
+                            )
+                        }
+
+                        if (entranceAnimated) {
+                            // Golden orbital light-trail swooshes around the logo
+                            val swooshBrush = Brush.sweepGradient(
+                                listOf(
+                                    Color.Transparent,
+                                    LightGold.copy(alpha = 0.65f),
+                                    LuxuryGold.copy(alpha = 0.25f),
+                                    Color.Transparent,
+                                    LightGold.copy(alpha = 0.55f),
+                                    Color.Transparent
+                                )
+                            )
+                            rotate(degrees = (sparklePhase * 180f / PI.toFloat()) * 0.15f, pivot = center) {
+                                drawArc(
+                                    brush = swooshBrush,
+                                    startAngle = -28f,
+                                    sweepAngle = 155f,
+                                    useCenter = false,
+                                    topLeft = Offset(center.x - r * 0.78f, center.y - r * 0.78f),
+                                    size = androidx.compose.ui.geometry.Size(r * 1.56f, r * 1.56f),
+                                    style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+                                )
+                                drawArc(
+                                    brush = swooshBrush,
+                                    startAngle = 152f,
+                                    sweepAngle = 145f,
+                                    useCenter = false,
+                                    topLeft = Offset(center.x - r * 0.85f, center.y - r * 0.85f),
+                                    size = androidx.compose.ui.geometry.Size(r * 1.70f, r * 1.70f),
+                                    style = Stroke(width = 1.2.dp.toPx(), cap = StrokeCap.Round)
+                                )
+                            }
+                        }
+
+                        // Hundreds of glowing golden sparks, dust & soft bokeh around the emblem
+                        if (showSparks && animated && size >= 44.dp) {
+                            sparkParticles.forEach { p ->
+                                val life = (particleFlow * p.speedMult + p.phaseOffset) % 1f
+                                val envelope = sin(life * PI.toFloat()).coerceIn(0f, 1f)
+                                val twinkle = 0.6f + 0.4f * sin(sparklePhase * 2f + p.phaseOffset * 12f)
+                                val alpha = (p.maxAlpha * envelope * twinkle).coerceIn(0f, 1f)
+                                if (alpha > 0.03f) {
+                                    val rad = (p.baseRadiusFrac + p.outwardDriftFrac * life) * r * 0.72f
+                                    // Keep center of P clear
+                                    val safeRad = rad.coerceAtLeast(emblemR * 1.04f)
+                                    val sway = sin(life * 2f * PI.toFloat() + p.phaseOffset * 6f) * p.sidewaysAmpDp.dp.toPx()
+                                    val px = center.x + cos(p.angleRad) * safeRad + sway
+                                    val py = center.y + sin(p.angleRad) * safeRad - (p.upwardDriftFrac * r * life)
+                                    val baseColor = when {
+                                        p.isIvoryTint -> WarmIvory
+                                        p.isBokeh -> LuxuryGold
+                                        else -> LightGold
+                                    }
+
+                                    when {
+                                        p.isBokeh -> {
+                                            val bRadius = p.sizeDp.dp.toPx()
+                                            drawCircle(
+                                                brush = Brush.radialGradient(
+                                                    colors = listOf(
+                                                        baseColor.copy(alpha = alpha),
+                                                        baseColor.copy(alpha = alpha * 0.35f),
+                                                        Color.Transparent
+                                                    ),
+                                                    center = Offset(px, py),
+                                                    radius = bRadius
+                                                ),
+                                                radius = bRadius,
+                                                center = Offset(px, py)
+                                            )
+                                        }
+                                        p.isStar -> {
+                                            drawFourPointSparkle(
+                                                center = Offset(px, py),
+                                                radius = p.sizeDp.dp.toPx() * (0.7f + 0.4f * twinkle),
+                                                color = baseColor.copy(alpha = alpha)
+                                            )
+                                        }
+                                        else -> {
+                                            drawCircle(
+                                                color = baseColor.copy(alpha = alpha),
+                                                radius = p.sizeDp.dp.toPx(),
+                                                center = Offset(px, py)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Larger signature star sparkles near crown & outer circular border
+                            val crownAndRimStars = listOf(
+                                Triple(-1.52f, 1.15f, 0.0f),
+                                Triple(-0.55f, 1.18f, 1.8f),
+                                Triple(0.65f, 1.22f, 3.1f),
+                                Triple(2.45f, 1.20f, 4.4f),
+                                Triple(3.70f, 1.16f, 2.2f)
+                            )
+                            crownAndRimStars.forEachIndexed { idx, (angle, mult, offset) ->
+                                val pulse = ((sin(sparklePhase * 1.5f + offset) + 1f) * 0.5f)
+                                val sx = center.x + cos(angle) * (emblemR * mult)
+                                val sy = center.y + sin(angle) * (emblemR * mult)
+                                val starR = (if (idx == 0) 6.2.dp.toPx() else 4.8.dp.toPx()) * (0.65f + 0.45f * pulse)
+                                drawFourPointSparkle(
+                                    center = Offset(sx, sy),
+                                    radius = starR,
+                                    color = WarmIvory.copy(alpha = 0.55f + 0.45f * pulse)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Symmetrical paired-leaf golden laurel wreath hugging the lower-left and lower-right
+                Canvas(modifier = Modifier.size(size * 1.24f)) {
+                    drawLaurelWreath(
+                        center = center,
+                        radius = this.size.minDimension * 0.42f,
+                        goldLight = LightGold,
+                        goldDeep = LuxuryGold
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(size)
+                        .shadow(
+                            elevation = if (showGlow) 14.dp else 4.dp,
+                            shape = CircleShape,
+                            ambientColor = LightGold,
+                            spotColor = LuxuryGold
+                        )
+                        .clip(CircleShape)
+                        .background(Brush.radialGradient(listOf(Color(0xFF04261F), DarkestEmerald)))
+                        .border(
+                            width = (size.value * 0.016f).coerceIn(0.9f, 1.8f).dp,
+                            brush = Brush.linearGradient(listOf(WarmIvory, LightGold, LuxuryGold, LightGold)),
+                            shape = CircleShape
+                        )
+                        .padding((size.value * 0.032f).dp)
+                        .border(
+                            width = (size.value * 0.008f).coerceIn(0.5f, 1.0f).dp,
+                            color = LuxuryGold.copy(alpha = 0.65f),
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    // Sweeping metallic gold shine across the medallion
+                    if (animated) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val w = this.size.width
+                            val h = this.size.height
+                            val bandStart = Offset(w * (shineSweep - 0.28f), h * (shineSweep - 0.28f))
+                            val bandEnd = Offset(w * (shineSweep + 0.28f), h * (shineSweep + 0.28f))
+                            drawCircle(
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        WarmIvory.copy(alpha = 0.22f),
+                                        LightGold.copy(alpha = 0.28f),
+                                        Color.Transparent
+                                    ),
+                                    start = bandStart,
+                                    end = bandEnd
+                                ),
+                                radius = this.size.minDimension / 2f,
+                                center = center
+                            )
+                        }
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        // Exact solid metallic-gold 5-point royal crown with pearl tips
+                        Canvas(modifier = Modifier.size(width = size * 0.32f, height = size * 0.20f)) {
+                            val w = this.size.width
+                            val h = this.size.height
+                            val crownGold = Brush.verticalGradient(
+                                listOf(WarmIvory, LightGold, LuxuryGold, Color(0xFFB98B32))
+                            )
+                            val crownPath = Path().apply {
+                                moveTo(w * 0.14f, h * 0.78f)
+                                lineTo(w * 0.08f, h * 0.30f)
+                                lineTo(w * 0.29f, h * 0.54f)
+                                lineTo(w * 0.50f, h * 0.16f)
+                                lineTo(w * 0.71f, h * 0.54f)
+                                lineTo(w * 0.92f, h * 0.30f)
+                                lineTo(w * 0.86f, h * 0.78f)
+                                close()
+                            }
+                            drawPath(crownPath, brush = crownGold)
+                            // Crown base band
+                            drawRoundRect(
+                                brush = crownGold,
+                                topLeft = Offset(w * 0.14f, h * 0.82f),
+                                size = androidx.compose.ui.geometry.Size(w * 0.72f, h * 0.14f),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(h * 0.07f)
+                            )
+                            // Pearl tips on the 3 main peaks + outer tips
+                            drawCircle(WarmIvory, radius = h * 0.09f, center = Offset(w * 0.50f, h * 0.14f))
+                            drawCircle(LightGold, radius = h * 0.07f, center = Offset(w * 0.08f, h * 0.28f))
+                            drawCircle(LightGold, radius = h * 0.07f, center = Offset(w * 0.92f, h * 0.28f))
+                        }
+                        Text(
+                            text = "P",
+                            style = TextStyle(
+                                brush = Brush.verticalGradient(
+                                    listOf(WarmIvory, LightGold, LuxuryGold, Color(0xFFC5912C))
+                                ),
+                                fontFamily = FontFamily.Serif,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = (size.value * 0.46f).sp,
+                                lineHeight = (size.value * 0.44f).sp,
+                                shadow = Shadow(
+                                    color = Color(0xAA00120E),
+                                    offset = Offset(1.5f, 2.5f),
+                                    blurRadius = 4f
+                                )
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showBrandName) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = "Personoha",
+                style = MaterialTheme.typography.headlineMedium.copy(fontFamily = FontFamily.Serif),
+                color = LightGold
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SoftSage
+                )
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawLaurelWreath(
+    center: Offset,
+    radius: Float,
+    goldLight: Color,
+    goldDeep: Color
+) {
+    val leafBrush = Brush.linearGradient(listOf(WarmIvory, goldLight, goldDeep, Color(0xFFB98B32)))
+    val stemStroke = Stroke(width = (radius * 0.018f).coerceAtLeast(0.9f), cap = StrokeCap.Round)
+    val veinWidth = (radius * 0.010f).coerceAtLeast(0.6f)
+
+    // Thin curved golden stems along left & right sides
+    drawArc(
+        color = goldDeep.copy(alpha = 0.85f),
+        startAngle = 100f,
+        sweepAngle = 86f,
+        useCenter = false,
+        topLeft = Offset(center.x - radius * 0.955f, center.y - radius * 0.955f),
+        size = androidx.compose.ui.geometry.Size(radius * 1.91f, radius * 1.91f),
+        style = stemStroke
+    )
+    drawArc(
+        color = goldDeep.copy(alpha = 0.85f),
+        startAngle = -6f,
+        sweepAngle = 86f,
+        useCenter = false,
+        topLeft = Offset(center.x - radius * 0.955f, center.y - radius * 0.955f),
+        size = androidx.compose.ui.geometry.Size(radius * 1.91f, radius * 1.91f),
+        style = stemStroke
+    )
+
+    // Paired inner + outer pointed-oval leaves with fine golden center veins
+    val steps = 8
+    for (i in 0 until steps) {
+        val t = i.toFloat() / (steps - 1)
+        val leafSize = radius * (0.125f + 0.045f * sin(t * PI.toFloat()))
+
+        // Left branch (102° -> 184°)
+        val angleLeft = 102f + t * 82f
+        val radLeft = angleLeft * (PI / 180.0).toFloat()
+        val lx = center.x + cos(radLeft) * radius
+        val ly = center.y + sin(radLeft) * radius
+
+        rotate(degrees = angleLeft - 148f, pivot = Offset(lx, ly)) {
+            val outer = Path().apply {
+                moveTo(lx, ly - leafSize * 1.1f)
+                quadraticTo(lx + leafSize * 0.44f, ly, lx, ly + leafSize * 0.9f)
+                quadraticTo(lx - leafSize * 0.44f, ly, lx, ly - leafSize * 1.1f)
+                close()
+            }
+            drawPath(outer, brush = leafBrush)
+            drawLine(WarmIvory.copy(alpha = 0.55f), Offset(lx, ly - leafSize * 0.8f), Offset(lx, ly + leafSize * 0.65f), veinWidth, StrokeCap.Round)
+        }
+        val lix = center.x + cos(radLeft) * (radius * 0.91f)
+        val liy = center.y + sin(radLeft) * (radius * 0.91f)
+        rotate(degrees = angleLeft - 110f, pivot = Offset(lix, liy)) {
+            val inner = Path().apply {
+                moveTo(lix, liy - leafSize * 0.85f)
+                quadraticTo(lix + leafSize * 0.38f, liy, lix, liy + leafSize * 0.75f)
+                quadraticTo(lix - leafSize * 0.38f, liy, lix, liy - leafSize * 0.85f)
+                close()
+            }
+            drawPath(inner, brush = leafBrush)
+            drawLine(WarmIvory.copy(alpha = 0.50f), Offset(lix, liy - leafSize * 0.6f), Offset(lix, liy + leafSize * 0.5f), veinWidth, StrokeCap.Round)
+        }
+
+        // Right branch (78° -> -4°)
+        val angleRight = 78f - t * 82f
+        val radRight = angleRight * (PI / 180.0).toFloat()
+        val rx = center.x + cos(radRight) * radius
+        val ry = center.y + sin(radRight) * radius
+
+        rotate(degrees = angleRight - 32f, pivot = Offset(rx, ry)) {
+            val outer = Path().apply {
+                moveTo(rx, ry - leafSize * 1.1f)
+                quadraticTo(rx + leafSize * 0.44f, ry, rx, ry + leafSize * 0.9f)
+                quadraticTo(rx - leafSize * 0.44f, ry, rx, ry - leafSize * 1.1f)
+                close()
+            }
+            drawPath(outer, brush = leafBrush)
+            drawLine(WarmIvory.copy(alpha = 0.55f), Offset(rx, ry - leafSize * 0.8f), Offset(rx, ry + leafSize * 0.65f), veinWidth, StrokeCap.Round)
+        }
+        val rix = center.x + cos(radRight) * (radius * 0.91f)
+        val riy = center.y + sin(radRight) * (radius * 0.91f)
+        rotate(degrees = angleRight - 70f, pivot = Offset(rix, riy)) {
+            val inner = Path().apply {
+                moveTo(rix, riy - leafSize * 0.85f)
+                quadraticTo(rix + leafSize * 0.38f, riy, rix, riy + leafSize * 0.75f)
+                quadraticTo(rix - leafSize * 0.38f, riy, rix, riy - leafSize * 0.85f)
+                close()
+            }
+            drawPath(inner, brush = leafBrush)
+            drawLine(WarmIvory.copy(alpha = 0.50f), Offset(rix, riy - leafSize * 0.6f), Offset(rix, riy + leafSize * 0.5f), veinWidth, StrokeCap.Round)
+        }
+    }
+}
+
+private fun DrawScope.drawFourPointSparkle(
+    center: Offset,
+    radius: Float,
+    color: Color
+) {
+    val inner = radius * 0.24f
+    val path = Path().apply {
+        moveTo(center.x, center.y - radius)
+        lineTo(center.x + inner, center.y - inner)
+        lineTo(center.x + radius, center.y)
+        lineTo(center.x + inner, center.y + inner)
+        lineTo(center.x, center.y + radius)
+        lineTo(center.x - inner, center.y + inner)
+        lineTo(center.x - radius, center.y)
+        lineTo(center.x - inner, center.y - inner)
+        close()
+    }
+    drawPath(path = path, color = color)
+}
+
+@Composable
+fun PersonohaBrandMark(
+    size: Dp = 64.dp,
+    showWordmark: Boolean = false
+) {
+    PersonohaLogo(
+        size = size,
+        showGlow = true,
+        animated = true,
+        entranceAnimated = false,
+        showBrandName = showWordmark
+    )
+}
 
 @Composable
 fun PersonohaBackground(
@@ -140,59 +777,14 @@ fun PersonohaBackground(
     }
 }
 
-@Composable
-fun PersonohaBrandMark(
-    size: Dp = 64.dp,
-    showWordmark: Boolean = false
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            modifier = Modifier
-                .size(size)
-                .shadow(14.dp, CircleShape, ambientColor = LightGold, spotColor = LuxuryGold)
-                .clip(CircleShape)
-                .background(Brush.radialGradient(listOf(CardEmerald, DarkestEmerald)))
-                .border(1.4.dp, LuxuryGold, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                PersonohaLineIcon(
-                    icon = PersonohaIcon.CROWN,
-                    color = LightGold,
-                    size = size * 0.28f,
-                    strokeWidthDp = 1.4.dp
-                )
-                Text(
-                    text = "P",
-                    fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = (size.value * 0.44f).sp,
-                    lineHeight = (size.value * 0.42f).sp,
-                    color = LightGold
-                )
-            }
-        }
-        if (showWordmark) {
-            Spacer(Modifier.height(10.dp))
-            Text(
-                text = "Personoha",
-                style = MaterialTheme.typography.headlineMedium,
-                color = LightGold
-            )
-            Text(
-                text = "Your Personal Growth Companion",
-                style = MaterialTheme.typography.bodySmall,
-                color = SoftSage
-            )
-        }
-    }
-}
+val LocalOpenDrawer = compositionLocalOf<(() -> Unit)?> { null }
 
 @Composable
 fun PersonohaTopBar(
     title: String,
     eyebrow: String? = null,
     onBack: (() -> Unit)? = null,
+    onMenuClick: (() -> Unit)? = LocalOpenDrawer.current,
     credits: Int? = null,
     trailing: (@Composable () -> Unit)? = null
 ) {
@@ -212,10 +804,30 @@ fun PersonohaTopBar(
                 modifier = Modifier.size(40.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    PersonohaLineIcon(PersonohaIcon.BACK, LightGold, size = 18.dp)
+                    PersonohaLineIcon(PersonohaIcon.BACK, LuxuryGold, size = 18.dp)
                 }
             }
             Spacer(Modifier.width(12.dp))
+        } else if (onMenuClick != null) {
+            Surface(
+                onClick = onMenuClick,
+                shape = CircleShape,
+                color = CardEmeraldDeep,
+                border = BorderStroke(1.dp, GoldBorder),
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    PersonohaLineIcon(PersonohaIcon.MENU, LuxuryGold, size = 18.dp)
+                }
+            }
+            Spacer(Modifier.width(10.dp))
+            PersonohaLogo(
+                size = 34.dp,
+                showGlow = false,
+                animated = true,
+                showBrandName = false
+            )
+            Spacer(Modifier.width(10.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
             if (!eyebrow.isNullOrBlank()) {

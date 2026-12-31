@@ -10,13 +10,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavHostController
 import com.example.personoha.ui.theme.MoodAngryColor
 import com.example.personoha.ui.theme.MoodAnxiousColor
 import com.example.personoha.ui.theme.MoodCalmColor
 import com.example.personoha.ui.theme.MoodExcitedColor
 import com.example.personoha.ui.theme.MoodHappyColor
+import com.example.personoha.ui.theme.MoodLovedColor
 import com.example.personoha.ui.theme.MoodSadColor
+import java.util.Calendar
+import java.util.Locale
 
 /**
  * All 30 Personoha screens (plus SPLASH launch animation).
@@ -68,12 +72,47 @@ enum class Screen(val number: Int, val label: String) {
 }
 
 enum class EmotionType(val label: String, val score: Float, val color: Color, val emoji: String) {
-    HAPPY("Happy", 0.88f, MoodHappyColor, "☺"),
-    CALM("Calm", 0.78f, MoodCalmColor, "◌"),
-    EXCITED("Excited", 0.94f, MoodExcitedColor, "✦"),
-    SAD("Sad", 0.34f, MoodSadColor, "◡"),
-    ANXIOUS("Anxious", 0.42f, MoodAnxiousColor, "≈"),
-    ANGRY("Angry", 0.25f, MoodAngryColor, "△")
+    HAPPY("Happy", 0.88f, MoodHappyColor, "😊"),
+    EXCITED("Excited", 0.94f, MoodExcitedColor, "🤩"),
+    CALM("Calm", 0.78f, MoodCalmColor, "😌"),
+    SAD("Sad", 0.34f, MoodSadColor, "😢"),
+    ANXIOUS("Anxious", 0.42f, MoodAnxiousColor, "😟"),
+    ANGRY("Angry", 0.25f, MoodAngryColor, "😠"),
+    LOVED("Loved", 0.96f, MoodLovedColor, "🥰")
+}
+
+data class EmotionRecord(
+    val dateKey: String,
+    val emotion: EmotionType,
+    val reflection: String = "",
+    val intensity: Int = 4
+)
+
+data class TaskRewardEvent(
+    val habitTitle: String,
+    val creditsEarned: Int
+)
+
+fun formatDateKey(year: Int, monthZeroBased: Int, day: Int): String =
+    String.format(Locale.US, "%04d-%02d-%02d", year, monthZeroBased + 1, day)
+
+fun todayDateKey(): String {
+    val cal = Calendar.getInstance()
+    return formatDateKey(cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH))
+}
+
+fun formatReadableDate(dateKey: String): String {
+    val parts = dateKey.split("-")
+    if (parts.size != 3) return dateKey
+    val year = parts[0].toIntOrNull() ?: return dateKey
+    val month = (parts[1].toIntOrNull() ?: 1) - 1
+    val day = parts[2].toIntOrNull() ?: 1
+    val monthNames = listOf(
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December"
+    )
+    val mName = monthNames.getOrElse(month) { "December" }
+    return "$mName $day, $year"
 }
 
 data class HabitItem(
@@ -84,7 +123,8 @@ data class HabitItem(
     val streak: Int,
     val completedToday: Boolean,
     val category: String,
-    val completedDays: List<Int>
+    val completedDays: List<Int>,
+    val rewardedToday: Boolean = completedToday
 )
 
 data class DiaryEntry(
@@ -162,7 +202,9 @@ val PersonohaAssessmentQuestions = listOf(
 )
 
 @Stable
-class PersonohaAppState {
+class PersonohaAppState(
+    private val storage: PersonohaStorage? = null
+) {
     private var navController: NavHostController? = null
     var currentScreenState by mutableStateOf(Screen.SPLASH)
         internal set
@@ -187,14 +229,26 @@ class PersonohaAppState {
     }
 
     fun navigateTab(screen: Screen) {
+        val controller = navController ?: return
         if (currentScreen != screen) {
             currentScreenState = screen
-            navController?.navigate(screen.name) {
-                popUpTo(Screen.TODAY_DASHBOARD.name) {
-                    saveState = true
+            val hasDashboard = runCatching {
+                controller.getBackStackEntry(Screen.TODAY_DASHBOARD.name)
+            }.isSuccess
+
+            if (hasDashboard) {
+                controller.navigate(screen.name) {
+                    popUpTo(Screen.TODAY_DASHBOARD.name) {
+                        saveState = true
+                    }
+                    launchSingleTop = true
+                    restoreState = true
                 }
-                launchSingleTop = true
-                restoreState = true
+            } else {
+                controller.navigate(screen.name) {
+                    popUpTo(0) { inclusive = true }
+                    launchSingleTop = true
+                }
             }
         }
     }
@@ -269,19 +323,41 @@ class PersonohaAppState {
 
     fun selectedHabit(): HabitItem = habits.firstOrNull { it.id == selectedHabitId } ?: habits.first()
 
+    var pendingTaskReward by mutableStateOf<TaskRewardEvent?>(null)
+        private set
+
+    fun dismissTaskReward() {
+        pendingTaskReward = null
+    }
+
     fun toggleHabit(id: String) {
         val idx = habits.indexOfFirst { it.id == id }
         if (idx >= 0) {
             val item = habits[idx]
             val nowDone = !item.completedToday
-            totalCredits = (totalCredits + if (nowDone) item.credits else -item.credits).coerceAtLeast(0)
-            val newStreak = if (nowDone) item.streak + 1 else (item.streak - 1).coerceAtLeast(0)
-            val newDays = if (nowDone) {
-                (item.completedDays + 29).distinct()
-            } else {
-                item.completedDays.filter { it != 29 }
+            val shouldAward = nowDone && !item.rewardedToday
+            if (shouldAward) {
+                totalCredits += item.credits
+                pendingTaskReward = TaskRewardEvent(
+                    habitTitle = item.title,
+                    creditsEarned = item.credits
+                )
             }
-            habits[idx] = item.copy(completedToday = nowDone, streak = newStreak, completedDays = newDays)
+            val newStreak = if (nowDone && !item.rewardedToday) item.streak + 1 else item.streak
+            val todayDay = Calendar.getInstance().get(Calendar.DAY_OF_MONTH)
+            val newDays = if (nowDone) {
+                (item.completedDays + todayDay).distinct()
+            } else {
+                item.completedDays.filter { it != todayDay }
+            }
+            habits[idx] = item.copy(
+                completedToday = nowDone,
+                streak = newStreak,
+                completedDays = newDays,
+                rewardedToday = item.rewardedToday || nowDone
+            )
+            storage?.saveHabits(habits)
+            storage?.saveTotalCredits(totalCredits)
         }
     }
 
@@ -296,9 +372,11 @@ class PersonohaAppState {
                 streak = 0,
                 completedToday = false,
                 category = category,
-                completedDays = emptyList()
+                completedDays = emptyList(),
+                rewardedToday = false
             )
         )
+        storage?.saveHabits(habits)
     }
 
     val completedHabitsCount: Int get() = habits.count { it.completedToday }
@@ -333,7 +411,9 @@ class PersonohaAppState {
         25 to EmotionType.HAPPY, 26 to EmotionType.EXCITED, 27 to EmotionType.CALM,
         28 to EmotionType.HAPPY, 29 to EmotionType.CALM
     )
-    var selectedCalendarDay by mutableIntStateOf(29)
+    val emotionRecords = mutableStateMapOf<String, EmotionRecord>()
+    var selectedDateKey by mutableStateOf(todayDateKey())
+    var selectedCalendarDay by mutableIntStateOf(Calendar.getInstance().get(Calendar.DAY_OF_MONTH))
     var lastMoodEmotion by mutableStateOf(EmotionType.CALM)
     var lastMoodIntensity by mutableIntStateOf(4)
 
@@ -350,43 +430,117 @@ class PersonohaAppState {
         )
     )
 
-    fun saveMoodCheckIn(emotion: EmotionType, intensity: Int, note: String) {
+    init {
+        val seedDefaults = mapOf(
+            "2026-12-28" to EmotionRecord("2026-12-28", EmotionType.HAPPY, "Spoke up calmly during team review.", 4),
+            "2026-12-29" to EmotionRecord("2026-12-29", EmotionType.CALM, "Steady morning breath and clear focus.", 4),
+            "2026-12-30" to EmotionRecord("2026-12-30", EmotionType.HAPPY, "Feeling grateful for small daily wins.", 5)
+        )
+        if (storage != null) {
+            totalCredits = storage.loadTotalCredits(totalCredits)
+            storage.loadHabits()?.let { savedHabits ->
+                if (savedHabits.isNotEmpty()) {
+                    habits.clear()
+                    habits.addAll(savedHabits)
+                }
+            }
+            val savedEmotions = storage.loadEmotionRecords()
+            if (savedEmotions != null) {
+                emotionRecords.putAll(savedEmotions)
+            } else {
+                emotionRecords.putAll(seedDefaults)
+                storage.saveEmotionRecords(emotionRecords)
+            }
+            storage.loadDiaryEntries()?.let { savedEntries ->
+                if (savedEntries.isNotEmpty()) {
+                    diaryEntries.clear()
+                    diaryEntries.addAll(savedEntries)
+                }
+            }
+        } else {
+            emotionRecords.putAll(seedDefaults)
+        }
+    }
+
+    fun saveEmotionForDate(
+        dateKey: String,
+        emotion: EmotionType,
+        reflection: String = "",
+        intensity: Int = 4,
+        awardCredit: Boolean = true
+    ) {
+        val isNewDate = !emotionRecords.containsKey(dateKey)
+        emotionRecords[dateKey] = EmotionRecord(
+            dateKey = dateKey,
+            emotion = emotion,
+            reflection = reflection.trim(),
+            intensity = intensity
+        )
         lastMoodEmotion = emotion
         lastMoodIntensity = intensity
-        emotionByDay[29] = emotion
-        totalCredits += 15
-        if (note.isNotBlank()) {
+        val dayNum = dateKey.split("-").getOrNull(2)?.toIntOrNull()
+        if (dayNum != null) {
+            emotionByDay[dayNum] = emotion
+        }
+        if (awardCredit && isNewDate) {
+            totalCredits += 15
+            storage?.saveTotalCredits(totalCredits)
+        }
+        if (reflection.isNotBlank()) {
+            val readable = formatReadableDate(dateKey)
             diaryEntries.add(
                 0,
                 DiaryEntry(
                     id = "d${System.currentTimeMillis()}",
-                    dateLabel = "Dec 29 · Check-In",
-                    day = 29,
+                    dateLabel = "$readable · Mood Check-In",
+                    day = dayNum ?: 1,
                     emotion = emotion,
-                    text = note.trim(),
+                    text = reflection.trim(),
                     aiNote = "Thank you for naming how you feel. Awareness is the first step toward calm clarity."
                 )
             )
+            storage?.saveDiaryEntries(diaryEntries)
         }
+        storage?.saveEmotionRecords(emotionRecords)
+    }
+
+    fun saveMoodCheckIn(emotion: EmotionType, intensity: Int, note: String) {
+        saveEmotionForDate(
+            dateKey = selectedDateKey,
+            emotion = emotion,
+            reflection = note,
+            intensity = intensity,
+            awardCredit = true
+        )
     }
 
     fun saveDiaryEntry(text: String, emotion: EmotionType?) {
         if (text.isBlank()) return
+        val dayNum = selectedDateKey.split("-").getOrNull(2)?.toIntOrNull() ?: 1
         if (emotion != null) {
-            emotionByDay[29] = emotion
-        }
-        diaryEntries.add(
-            0,
-            DiaryEntry(
-                id = "d${System.currentTimeMillis()}",
-                dateLabel = "Dec 29 · Inner Diary",
-                day = 29,
+            saveEmotionForDate(
+                dateKey = selectedDateKey,
                 emotion = emotion,
-                text = text.trim(),
-                aiNote = "Your reflection shows thoughtful honesty. Be gentle with yourself and honor today's progress."
+                reflection = text,
+                intensity = lastMoodIntensity,
+                awardCredit = false
             )
-        )
+        } else {
+            diaryEntries.add(
+                0,
+                DiaryEntry(
+                    id = "d${System.currentTimeMillis()}",
+                    dateLabel = "${formatReadableDate(selectedDateKey)} · Inner Diary",
+                    day = dayNum,
+                    emotion = null,
+                    text = text.trim(),
+                    aiNote = "Your reflection shows thoughtful honesty. Be gentle with yourself and honor today's progress."
+                )
+            )
+            storage?.saveDiaryEntries(diaryEntries)
+        }
         totalCredits += 25
+        storage?.saveTotalCredits(totalCredits)
     }
 
     // AI Mentor mini chat
@@ -420,4 +574,7 @@ class PersonohaAppState {
 }
 
 @Composable
-fun rememberPersonohaAppState(): PersonohaAppState = remember { PersonohaAppState() }
+fun rememberPersonohaAppState(): PersonohaAppState {
+    val context = LocalContext.current.applicationContext
+    return remember { PersonohaAppState(PersonohaStorage(context)) }
+}

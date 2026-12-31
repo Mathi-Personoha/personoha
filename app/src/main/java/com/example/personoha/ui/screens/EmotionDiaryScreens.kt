@@ -30,6 +30,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,11 +39,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.personoha.ui.components.EmotionCalendarCard
+import com.example.personoha.ui.components.EmotionCalendar
+import com.example.personoha.ui.components.EmotionPopup
+import com.example.personoha.ui.components.EmotionSelection
 import com.example.personoha.ui.components.IconCircleBadge
+import com.example.personoha.ui.components.MoodSummaryCard
 import com.example.personoha.ui.components.PersonohaBottomNav
 import com.example.personoha.ui.components.PersonohaCard
 import com.example.personoha.ui.components.PersonohaIcon
@@ -58,6 +61,8 @@ import com.example.personoha.ui.components.SectionHeader
 import com.example.personoha.ui.navigation.EmotionType
 import com.example.personoha.ui.navigation.PersonohaAppState
 import com.example.personoha.ui.navigation.Screen
+import com.example.personoha.ui.navigation.formatReadableDate
+import java.util.Calendar
 import com.example.personoha.ui.theme.CardEmerald
 import com.example.personoha.ui.theme.CardEmeraldDeep
 import com.example.personoha.ui.theme.DarkestEmerald
@@ -180,15 +185,14 @@ fun MoodCheckInScreen(appState: PersonohaAppState) {
             )
             Spacer(Modifier.height(16.dp))
 
-            val emotions = EmotionType.entries
-            for (row in 0..1) {
+            EmotionType.entries.chunked(4).forEach { rowEmotions ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    emotions.drop(row * 3).take(3).forEach { emotion ->
+                    rowEmotions.forEach { emotion ->
                         val active = selectedEmotion == emotion
                         Surface(
                             onClick = { selectedEmotion = emotion },
@@ -198,13 +202,18 @@ fun MoodCheckInScreen(appState: PersonohaAppState) {
                             border = BorderStroke(if (active) 1.6.dp else 1.dp, if (active) emotion.color else GoldBorder)
                         ) {
                             Column(
-                                modifier = Modifier.padding(vertical = 16.dp),
+                                modifier = Modifier.padding(vertical = 14.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                Text(emotion.emoji, fontSize = 24.sp, color = emotion.color)
+                                Text(emotion.emoji, fontSize = 24.sp)
                                 Spacer(Modifier.height(6.dp))
-                                Text(emotion.label, style = MaterialTheme.typography.labelMedium, color = WarmIvory)
+                                Text(emotion.label, style = MaterialTheme.typography.labelSmall, color = WarmIvory)
                             }
+                        }
+                    }
+                    if (rowEmotions.size < 4) {
+                        repeat(4 - rowEmotions.size) {
+                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }
@@ -258,6 +267,28 @@ fun InnerDiaryScreen(appState: PersonohaAppState) {
     var entryText by remember { mutableStateOf("") }
     var chosenEmotion by remember { mutableStateOf<EmotionType?>(EmotionType.CALM) }
     var savedBanner by remember { mutableStateOf(false) }
+
+    val initialCal = remember { Calendar.getInstance() }
+    var displayedYear by remember { mutableIntStateOf(initialCal.get(Calendar.YEAR)) }
+    var displayedMonth by remember { mutableIntStateOf(initialCal.get(Calendar.MONTH)) }
+
+    val selectedRecord = appState.emotionRecords[appState.selectedDateKey]
+    var moodSelectorEmotion by remember(appState.selectedDateKey, selectedRecord) {
+        mutableStateOf(selectedRecord?.emotion ?: EmotionType.CALM)
+    }
+    var moodReflection by remember(appState.selectedDateKey, selectedRecord) {
+        mutableStateOf(selectedRecord?.reflection ?: "")
+    }
+    var isEditingSelectedDate by remember(appState.selectedDateKey) {
+        mutableStateOf(selectedRecord == null)
+    }
+    var popupEmotion by remember { mutableStateOf<EmotionType?>(null) }
+
+    EmotionPopup(
+        emotion = popupEmotion,
+        dateKey = appState.selectedDateKey,
+        onDismiss = { popupEmotion = null }
+    )
 
     ScreenScaffold(
         topBar = {
@@ -359,11 +390,93 @@ fun InnerDiaryScreen(appState: PersonohaAppState) {
             Spacer(Modifier.height(16.dp))
 
             // INTEGRATED EMOTION CALENDAR
-            EmotionCalendarCard(
-                emotionByDay = appState.emotionByDay,
-                selectedDay = appState.selectedCalendarDay,
-                onSelectDay = { appState.selectedCalendarDay = it }
+            EmotionCalendar(
+                displayedYear = displayedYear,
+                displayedMonthZeroBased = displayedMonth,
+                emotionRecords = appState.emotionRecords,
+                selectedDateKey = appState.selectedDateKey,
+                onPreviousMonth = {
+                    if (displayedMonth == 0) {
+                        displayedMonth = 11
+                        displayedYear -= 1
+                    } else {
+                        displayedMonth -= 1
+                    }
+                },
+                onNextMonth = {
+                    if (displayedMonth == 11) {
+                        displayedMonth = 0
+                        displayedYear += 1
+                    } else {
+                        displayedMonth += 1
+                    }
+                },
+                onSelectDate = { dateKey ->
+                    appState.selectedDateKey = dateKey
+                }
             )
+
+            Spacer(Modifier.height(14.dp))
+
+            // SELECTED DATE DETAILS & EDIT / SAVE MOOD
+            if (selectedRecord != null && !isEditingSelectedDate) {
+                PersonohaCard(backgroundColor = CardEmeraldDeep, borderColor = selectedRecord.emotion.color.copy(alpha = 0.65f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(selectedRecord.emotion.emoji, fontSize = 32.sp)
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text(formatReadableDate(selectedRecord.dateKey), style = MaterialTheme.typography.labelSmall, color = SoftSage)
+                                Text(selectedRecord.emotion.label, style = MaterialTheme.typography.titleMedium, color = LightGold)
+                            }
+                        }
+                        TextButton(onClick = { isEditingSelectedDate = true }) {
+                            Text("Edit Mood", color = MintAccent, style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = selectedRecord.reflection.ifBlank { "No diary reflection added for this day." },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = WarmIvory
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Reflection: Naming your ${selectedRecord.emotion.label.lowercase()} state builds emotional clarity.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SoftSage
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+            } else {
+                EmotionSelection(
+                    selectedEmotion = moodSelectorEmotion,
+                    reflectionText = moodReflection,
+                    dateLabel = formatReadableDate(appState.selectedDateKey),
+                    onSelectEmotion = { moodSelectorEmotion = it },
+                    onReflectionChange = { moodReflection = it },
+                    onSaveMood = {
+                        appState.saveEmotionForDate(
+                            dateKey = appState.selectedDateKey,
+                            emotion = moodSelectorEmotion,
+                            reflection = moodReflection,
+                            intensity = 4,
+                            awardCredit = true
+                        )
+                        isEditingSelectedDate = false
+                        popupEmotion = moodSelectorEmotion
+                    },
+                    isEditingExisting = selectedRecord != null
+                )
+                Spacer(Modifier.height(14.dp))
+            }
+
+            // YOUR EMOTIONAL JOURNEY SUMMARY
+            MoodSummaryCard(emotionRecords = appState.emotionRecords)
 
             Spacer(Modifier.height(16.dp))
             SectionHeader("Recent Reflections", "Emotions") { appState.navigate(Screen.EMOTIONAL_AWARENESS) }

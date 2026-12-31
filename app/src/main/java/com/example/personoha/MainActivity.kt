@@ -9,16 +9,25 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.personoha.ui.components.LocalOpenDrawer
 import com.example.personoha.ui.components.PersonohaBottomNavigation
+import com.example.personoha.ui.components.PersonohaDrawerContent
+import com.example.personoha.ui.components.TaskRewardDialog
+import kotlinx.coroutines.launch
 import com.example.personoha.ui.navigation.Screen
 import com.example.personoha.ui.navigation.rememberPersonohaAppState
 import com.example.personoha.ui.screens.AiGrowthCoachScreen
@@ -92,21 +101,49 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val showBottomBar = currentScreen !in AuthAndOnboardingScreens
+                val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+                val coroutineScope = rememberCoroutineScope()
 
-                Scaffold(
-                    containerColor = DeepEmerald,
-                    contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                    bottomBar = {
-                        if (showBottomBar) {
-                            PersonohaBottomNavigation(
-                                currentScreen = currentScreen,
-                                onNavigateTab = { tabScreen ->
-                                    appState.navigateTab(tabScreen)
-                                }
-                            )
+                val openDrawerAction: (() -> Unit)? = if (showBottomBar) {
+                    { coroutineScope.launch { drawerState.open() } }
+                } else {
+                    null
+                }
+
+                CompositionLocalProvider(LocalOpenDrawer provides openDrawerAction) {
+                    ModalNavigationDrawer(
+                        drawerState = drawerState,
+                        gesturesEnabled = showBottomBar,
+                        drawerContent = {
+                            if (showBottomBar) {
+                                PersonohaDrawerContent(
+                                    userName = appState.userName,
+                                    totalCredits = appState.totalCredits,
+                                    onNavigateHome = { appState.navigateTab(Screen.TODAY_DASHBOARD) },
+                                    onNavigateProfile = { appState.navigateTab(Screen.PROFILE) },
+                                    onNavigateSettings = { appState.navigate(Screen.SETTINGS) },
+                                    onNavigateNotifications = { appState.navigate(Screen.SETTINGS) },
+                                    onNavigatePrivacy = { appState.navigate(Screen.PRIVACY_AND_DATA) },
+                                    onLogout = { appState.resetTo(Screen.WELCOME) },
+                                    onCloseDrawer = { coroutineScope.launch { drawerState.close() } }
+                                )
+                            }
                         }
-                    }
-                ) { innerPadding ->
+                    ) {
+                        Scaffold(
+                            containerColor = DeepEmerald,
+                            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                            bottomBar = {
+                                if (showBottomBar) {
+                                    PersonohaBottomNavigation(
+                                        currentScreen = currentScreen,
+                                        onNavigateTab = { tabScreen ->
+                                            appState.navigateTab(tabScreen)
+                                        }
+                                    )
+                                }
+                            }
+                        ) { innerPadding ->
                     NavHost(
                         navController = navController,
                         startDestination = Screen.SPLASH.name,
@@ -123,7 +160,13 @@ class MainActivity : ComponentActivity() {
                         }
 
                         // Module 1: Onboarding & Account (Screens 01–06)
-                        composable(Screen.WELCOME.name) { WelcomeOnboardingScreen(appState) }
+                        composable(Screen.WELCOME.name) {
+                            WelcomeScreen(
+                                onSkip = { appState.navigate(Screen.TODAY_DASHBOARD) },
+                                onGetStarted = { appState.navigate(Screen.GROWTH_GOALS) },
+                                onSignIn = { appState.navigate(Screen.SIGN_IN) }
+                            )
+                        }
                         composable(Screen.SIGN_IN.name) { SignInScreen(appState) }
                         composable(Screen.CREATE_ACCOUNT.name) { CreateAccountScreen(appState) }
                         composable(Screen.GROWTH_GOALS.name) { GrowthGoalsScreen(appState) }
@@ -165,6 +208,13 @@ class MainActivity : ComponentActivity() {
                         composable(Screen.PRIVACY_AND_DATA.name) { PrivacyAndDataScreen(appState) }
                     }
                 }
+                    }
+                }
+
+                TaskRewardDialog(
+                    event = appState.pendingTaskReward,
+                    onDismiss = { appState.dismissTaskReward() }
+                )
             }
         }
     }

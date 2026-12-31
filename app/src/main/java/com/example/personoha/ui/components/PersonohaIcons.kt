@@ -33,7 +33,7 @@ enum class PersonohaIcon {
     MIC, PLAY, STOP, WAVE, HEART, COMPASS,
     STAR, TROPHY, FLAME, CALENDAR, EDIT, INFO,
     PALETTE, SHIRT, MESSAGE, TARGET, ARROW_RIGHT,
-    TRENDING_UP, BOOK_OPEN, CHART_COMBINED
+    TRENDING_UP, BOOK_OPEN, CHART_COMBINED, MENU
 }
 
 @Composable
@@ -195,6 +195,12 @@ fun PersonohaLineIcon(
                 drawLine(color, Offset(w * 0.41f, h * 0.82f), Offset(w * 0.41f, h * 0.50f), stroke.width, StrokeCap.Round)
                 drawLine(color, Offset(w * 0.60f, h * 0.82f), Offset(w * 0.60f, h * 0.56f), stroke.width, StrokeCap.Round)
                 drawLine(color, Offset(w * 0.79f, h * 0.82f), Offset(w * 0.79f, h * 0.42f), stroke.width, StrokeCap.Round)
+            }
+
+            PersonohaIcon.MENU -> {
+                drawLine(color, Offset(w * 0.16f, h * 0.28f), Offset(w * 0.84f, h * 0.28f), stroke.width, StrokeCap.Round)
+                drawLine(color, Offset(w * 0.16f, h * 0.50f), Offset(w * 0.74f, h * 0.50f), stroke.width, StrokeCap.Round)
+                drawLine(color, Offset(w * 0.16f, h * 0.72f), Offset(w * 0.84f, h * 0.72f), stroke.width, StrokeCap.Round)
             }
 
             PersonohaIcon.CHECK -> {
